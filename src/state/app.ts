@@ -2,6 +2,7 @@
 // Every preset change goes through a named action via `apply` — the UI never edits a preset directly.
 import { create } from "zustand";
 import { ActionError } from "../core/actions/presetActions";
+import { checkDeletePreset, newPresetId } from "../core/library";
 import { fromCsv, type PickedFile } from "../core/csv/fromCsv";
 import type { InputSet, Preset } from "../core/schema/preset";
 import type { Workflow } from "../core/schema/workflow";
@@ -24,6 +25,9 @@ interface AppState {
   resetToDemo(): void;
   /** Runs one named action on a preset. Rule violations become a toast, never a crash. */
   apply(presetId: string, action: (p: Preset) => Preset): boolean;
+  /** Adds a preset (import or "save as"); a clashing id gets a new one. Returns the id used. */
+  addPreset(p: Preset): string;
+  deletePreset(id: string): boolean;
   /** Same as apply, for the workflow. */
   applyWorkflow(action: (w: Workflow) => Workflow): boolean;
   showToast(message: string): void;
@@ -85,6 +89,26 @@ export const useApp = create<AppState>()((set, get) => ({
       }
       throw e;
     }
+  },
+
+  addPreset(p) {
+    const id = get().presets[p.id] ? newPresetId() : p.id;
+    set((s) => ({ presets: { ...s.presets, [id]: { ...p, id } } }));
+    return id;
+  },
+
+  deletePreset(id) {
+    try {
+      checkDeletePreset(get().presets, get().workflow, id);
+    } catch (e) {
+      if (e instanceof ActionError) return get().showToast(e.message), false;
+      throw e;
+    }
+    set((s) => {
+      const { [id]: _gone, ...rest } = s.presets;
+      return { presets: rest };
+    });
+    return true;
   },
 
   applyWorkflow(action) {

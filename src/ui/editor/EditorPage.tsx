@@ -17,6 +17,7 @@ import { NativeSelect, Segmented } from "../kit/fields";
 import { Inspector } from "./Inspector";
 import { IssueList } from "./IssueList";
 import { LayersPanel } from "./LayersPanel";
+import { PresetMenu } from "./PresetMenu";
 import { Preview } from "./Preview";
 
 export function EditorPage({ presetId }: { presetId: string }) {
@@ -139,6 +140,7 @@ export function EditorPage({ presetId }: { presetId: string }) {
           aria-label="Preset name"
           onChange={(e) => apply(presetId, (p) => A.renamePreset(p, e.target.value))}
         />
+        <PresetMenu preset={preset} />
         <div className="ml-auto flex items-center gap-2 text-xs">
           <span className="text-muted-foreground">Preview with</span>
           <div className="w-40">
