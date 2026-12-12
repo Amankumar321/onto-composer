@@ -181,11 +181,11 @@ export function EditorPage({ presetId }: { presetId: string }) {
         </div>
       </header>
 
-      <div className="grid min-h-0 grid-cols-[260px_1fr_300px]">
+      <div className="grid min-h-0 grid-cols-[260px_minmax(0,1fr)_300px]">
         <aside className="min-h-0 overflow-y-auto border-r bg-background">
           <LayersPanel presetId={presetId} preset={shown} />
         </aside>
-        <main className="relative min-h-0">
+        <main className="relative min-h-0 min-w-0 overflow-hidden">
           <Preview
             preset={shown}
             onDraftBox={(layerId: string, box: Box) => setDraft({ layerId, box })}
@@ -195,7 +195,7 @@ export function EditorPage({ presetId }: { presetId: string }) {
             }}
           />
           {rendered && (
-            <div className="pointer-events-none absolute bottom-2 left-3 font-mono text-[10px] text-muted-foreground">
+            <div className="pointer-events-none absolute bottom-2 left-3 rounded bg-background/80 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
               {rendered.width}×{rendered.height} · {rendered.ms} ms · pixels sha256 {rendered.hash.slice(0, 12)} · {canShip(rendered) ? "ready to export" : "fix errors to export"}
             </div>
           )}

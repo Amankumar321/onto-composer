@@ -128,3 +128,7 @@
     @apply font-sans;
     }
 }
+/* Moveable's handles default to z-index 3000, which puts them above dialogs and menus. Keep them in the canvas layer. */
+.moveable-control-box {
+  z-index: 10 !important;
+}
