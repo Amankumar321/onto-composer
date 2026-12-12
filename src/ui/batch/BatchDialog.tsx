@@ -2,11 +2,14 @@
 // The preset is frozen when the run starts, so edits made meanwhile don't leak into it.
 // Rows run in order on the same worker as the preview; a failed row never stops the others.
 import { strToU8, zipSync } from "fflate";
-import { CheckCircle2, Download, FileSpreadsheet, Loader2, Upload, XCircle } from "lucide-react";
+import { CheckCircle2, Download, FileSpreadsheet, Loader2, ShieldCheck, Upload, XCircle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import goldenFile from "../../../tests/golden/hashes.json"; // the same file CI checks: one source of truth
 import { buildReport, rowFile, rowOk, type RowOutcome } from "../../core/batch/report";
+import { compareRuns, summarize, type VerifyRow } from "../../core/batch/verify";
+import { canonicalJson } from "../../core/canonicalJson";
 import { fromCsv, slugify, type CsvRow, type PickedFile } from "../../core/csv/fromCsv";
 import type { Preset } from "../../core/schema/preset";
 import { useApp } from "../../state/app";
@@ -22,7 +25,7 @@ interface RowState {
   url?: string;
 }
 
-type Phase = { kind: "pick"; error?: string } | { kind: "run"; preset: Preset; rows: RowState[]; unused: string[]; done: boolean; cancelled: boolean };
+type Phase = { kind: "pick"; error?: string } | { kind: "run"; preset: Preset; rows: RowState[]; unused: string[]; done: boolean; cancelled: boolean; demoCsv: boolean };
 
 export function BatchDialog({ preset, open, onOpenChange }: { preset: Preset; open: boolean; onOpenChange(o: boolean): void }) {
   const [phase, setPhase] = useState<Phase>({ kind: "pick" });
@@ -37,7 +40,7 @@ export function BatchDialog({ preset, open, onOpenChange }: { preset: Preset; op
   };
   useEffect(() => freeThumbs, []);
 
-  const start = async (csv: string, picked: PickedFile[]) => {
+  const start = async (csv: string, picked: PickedFile[], demoCsv = false) => {
     const frozen = preset; // presets are immutable values: holding the reference freezes it
     const parsed = fromCsv(csv, frozen, picked);
     if (!parsed.ok) return setPhase({ kind: "pick", error: parsed.error });
@@ -46,7 +49,7 @@ export function BatchDialog({ preset, open, onOpenChange }: { preset: Preset; op
     let rows: RowState[] = parsed.rows.map((row) => ({ row }));
     const update = (i: number, patch: Partial<RowState>, done = false) => {
       rows = rows.map((r, n) => (n === i ? { ...r, ...patch } : r));
-      setPhase({ kind: "run", preset: frozen, rows, unused: parsed.unusedColumns, done, cancelled: cancel.current });
+      setPhase({ kind: "run", preset: frozen, rows, unused: parsed.unusedColumns, done, cancelled: cancel.current, demoCsv });
     };
     update(-1, {});
     for (let i = 0; i < rows.length && !cancel.current; i++) {
@@ -67,7 +70,7 @@ export function BatchDialog({ preset, open, onOpenChange }: { preset: Preset; op
 
   const useDemo = () => {
     const { demoCsv, files } = useApp.getState();
-    void start(demoCsv, files);
+    void start(demoCsv, files, true);
   };
 
   const pickFiles = async (list: FileList | null) => {
@@ -133,8 +136,26 @@ export function BatchDialog({ preset, open, onOpenChange }: { preset: Preset; op
   );
 }
 
+const nodeGoldens: Record<string, string> = goldenFile;
+
 function Results({ phase, onCancel, onAgain }: { phase: Extract<Phase, { kind: "run" }>; onCancel(): void; onAgain(): void }) {
   const finished = phase.rows.filter((r) => r.outcome).length;
+  const [verify, setVerify] = useState<{ running: boolean; rows: VerifyRow[]; goldensApply: boolean } | null>(null);
+  const runVerify = async () => {
+    const first: Record<string, string> = {};
+    for (const r of phase.rows) if (r.outcome?.rendered) first[r.row.set.name] = r.outcome.rendered.hash;
+    // Node goldens describe the untouched demo preset on the demo CSV rows; anything else has no golden.
+    const goldensApply = phase.demoCsv && canonicalJson(phase.preset) === useApp.getState().demoPresetKey;
+    const goldens = goldensApply ? Object.fromEntries(Object.keys(first).map((n) => [n, nodeGoldens[`demo_${n}`]!]).filter(([, h]) => h)) : null;
+    setVerify({ running: true, rows: [], goldensApply });
+    const again: Record<string, string> = {};
+    for (const r of phase.rows) {
+      if (!first[r.row.set.name]) continue;
+      again[r.row.set.name] = (await renderClient().render(phase.preset, r.row.set)).hash;
+    }
+    setVerify({ running: false, rows: compareRuns(first, again, goldens), goldensApply });
+  };
+  const vSum = verify && !verify.running ? summarize(verify.rows) : null;
   const ok = phase.rows.filter((r) => r.outcome && rowOk(r.outcome));
   const folder = slugify(phase.preset.name) || "preset";
 
@@ -165,12 +186,23 @@ function Results({ phase, onCancel, onAgain }: { phase: Extract<Phase, { kind: "
             <Button size="sm" variant="ghost" onClick={onAgain}>
               New run
             </Button>
+            <Button size="sm" variant="outline" onClick={() => void runVerify()} disabled={verify?.running || finished === 0} title="Render every row again and compare pixel hashes">
+              {verify?.running ? <Loader2 className="size-4 animate-spin" /> : <ShieldCheck className="size-4" />} Verify
+            </Button>
             <Button size="sm" onClick={downloadAll} disabled={finished === 0}>
               <Download className="size-4" /> Download all (zip)
             </Button>
           </>
         )}
       </div>
+      {vSum && (
+        <p className={cn("rounded px-3 py-2", vSum.sameAsFirst === vSum.rows && vSum.matchesGolden === vSum.goldenChecked ? "bg-emerald-50 text-emerald-900" : "bg-red-50 text-red-800")}>
+          <b>Verify:</b> {vSum.sameAsFirst}/{vSum.rows} rows have identical pixels to the first run
+          {verify!.goldensApply
+            ? ` · ${vSum.matchesGolden}/${vSum.goldenChecked} equal to the golden hashes rendered by Node in CI (Linux).`
+            : " · no Node goldens for this run (they exist only for the unedited demo preset on the demo CSV)."}
+        </p>
+      )}
       {phase.unused.length > 0 && <p className="text-amber-800">Ignored columns (no input with that name): {phase.unused.join(", ")}</p>}
 
       <ul className="grid max-h-[62vh] grid-cols-3 gap-3 overflow-auto pr-1">
@@ -186,6 +218,16 @@ function Results({ phase, onCancel, onAgain }: { phase: Extract<Phase, { kind: "
                 {outcome && (good ? <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600" /> : <XCircle className="size-3.5 shrink-0 text-red-600" />)}
                 <span className="truncate font-medium">{row.set.name}</span>
                 {outcome?.rendered && <span className="ml-auto font-mono text-[10px] text-muted-foreground" title={`pixels sha256 ${outcome.rendered.hash}`}>{outcome.rendered.hash.slice(0, 8)}</span>}
+                {(() => {
+                  const v = verify?.rows.find((x) => x.name === row.set.name);
+                  if (!v) return null;
+                  const good = v.sameAsFirst && v.matchesGolden !== false;
+                  return (
+                    <span className={cn("text-[10px]", good ? "text-emerald-700" : "text-red-700")} title={`again: ${v.again}`}>
+                      {good ? "✓" : "✗"} {v.matchesGolden === null ? "same" : "same + golden"}
+                    </span>
+                  );
+                })()}
                 {good && png && (
                   <button type="button" title="Download this PNG" className="rounded p-0.5 hover:bg-muted" onClick={() => downloadBlob(new Blob([png as BlobPart], { type: "image/png" }), rowFile(outcome))}>
                     <Download className="size-3.5" />
