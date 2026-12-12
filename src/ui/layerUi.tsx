@@ -4,6 +4,7 @@ import type { LucideIcon } from "lucide-react";
 import type { BasePlan } from "../core/registry/layerType";
 import type { Layer, Preset } from "../core/schema/preset";
 import { ImageIcon, ImageInspector } from "../layers/image/ui";
+import { RectIcon, RectInspector } from "../layers/rect/ui";
 import { TextIcon, TextInspector } from "../layers/text/ui";
 
 export interface LayerInspectorProps<L, Patch> {
@@ -25,4 +26,5 @@ export interface LayerUi {
 export const layerUi: Record<Layer["type"], LayerUi> = {
   text: { icon: TextIcon, label: "Text", Inspector: TextInspector },
   image: { icon: ImageIcon, label: "Image", Inspector: ImageInspector },
+  rect: { icon: RectIcon, label: "Shape", Inspector: RectInspector },
 };

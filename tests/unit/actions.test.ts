@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as A from "../../src/core/actions/presetActions";
+import { contentOf } from "../../src/core/schema/common";
 import { loadPreset } from "../../src/core/schema/load";
 import { loadDemo } from "../demo";
 
@@ -31,7 +32,7 @@ describe("preset actions", () => {
     const { preset, layerId } = A.addLayer(p0, "text", { id: "layer_new", name: "Price" });
     const layer = preset.layers.at(-1)!;
     expect(layer.id).toBe(layerId);
-    expect(layer.content).toEqual({ type: "input", key: "price" });
+    expect(contentOf(layer)).toEqual({ type: "input", key: "price" });
     expect(preset.inputs.at(-1)).toEqual({ key: "price", type: "text", name: "Price", required: false });
     valid(preset);
     const again = A.addLayer(preset, "text", { name: "Price" }).preset;
@@ -92,3 +93,12 @@ describe("preset actions", () => {
 });
 
 const ActionErrorLike = A.ActionError;
+
+describe("rect layer (dry run: a type with no input)", () => {
+  it("adds without creating an input, styles through the generic action, and validates", () => {
+    const { preset, layerId } = A.addLayer(p0, "rect", { id: "layer_rect" });
+    expect(preset.inputs).toEqual(p0.inputs);
+    const p = A.setLayerStyle(preset, layerId, { fill: "#112233", radius: 24 });
+    valid(p);
+  });
+});

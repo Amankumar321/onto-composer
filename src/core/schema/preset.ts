@@ -1,6 +1,7 @@
 // The Preset: a design with blanks. Layer union is built from the layer registry.
 import { z } from "zod";
 import { ImageLayer } from "../../layers/image/schema";
+import { RectLayer } from "../../layers/rect/schema";
 import { TextLayer } from "../../layers/text/schema";
 import { AssetRef, HexColor, InputType, Key, Value } from "./common";
 
@@ -15,7 +16,7 @@ export const Font = z.object({ family: z.string().min(1), weight: z.number().int
 export type Font = z.infer<typeof Font>;
 
 // One line per layer type (mirrors core/registry/layerTypes.ts).
-export const Layer = z.discriminatedUnion("type", [TextLayer, ImageLayer]);
+export const Layer = z.discriminatedUnion("type", [TextLayer, ImageLayer, RectLayer]);
 export type Layer = z.infer<typeof Layer>;
 
 export const Artboard = z
