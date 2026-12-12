@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as A from "../../src/core/actions/presetActions";
+import { contentOf } from "../../src/core/schema/common";
 import { loadPreset } from "../../src/core/schema/load";
 import { loadDemo } from "../demo";
 
@@ -31,7 +32,7 @@ describe("preset actions", () => {
     const { preset, layerId } = A.addLayer(p0, "text", { id: "layer_new", name: "Price" });
     const layer = preset.layers.at(-1)!;
     expect(layer.id).toBe(layerId);
-    expect(layer.content).toEqual({ type: "input", key: "price" });
+    expect(contentOf(layer)).toEqual({ type: "input", key: "price" });
     expect(preset.inputs.at(-1)).toEqual({ key: "price", type: "text", name: "Price", required: false });
     valid(preset);
     const again = A.addLayer(preset, "text", { name: "Price" }).preset;
