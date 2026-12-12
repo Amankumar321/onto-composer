@@ -2,7 +2,7 @@
 // Every preset change goes through a named action via `apply` — the UI never edits a preset directly.
 import { create } from "zustand";
 import { ActionError } from "../core/actions/presetActions";
-import { canonicalJson } from "../core/canonicalJson";
+import { demoKey } from "../core/canonicalJson";
 import { checkDeletePreset, newPresetId } from "../core/library";
 import { fromCsv, type PickedFile } from "../core/csv/fromCsv";
 import type { InputSet, Preset } from "../core/schema/preset";
@@ -21,7 +21,7 @@ interface AppState {
   files: PickedFile[];
   /** The demo CSV text (batch "Use the demo CSV"). */
   demoCsv: string;
-  /** canonicalJson of the untouched demo preset: Node goldens apply only to exactly this preset. */
+  /** demoKey of the untouched demo preset: Node goldens apply only to this design. */
   demoPresetKey: string;
   workflow: Workflow | null;
   toast: { message: string; at: number } | null;
@@ -65,7 +65,7 @@ export const useApp = create<AppState>()((set, get) => ({
       demo = seed;
       const saved = loadLibrary();
       const lib = saved && Object.keys(saved.library.presets).length > 0 && saved.library.workflow ? saved.library : seed();
-      set({ status: "ready", inputSets, files, demoCsv: csv, demoPresetKey: canonicalJson(preset), ...lib });
+      set({ status: "ready", inputSets, files, demoCsv: csv, demoPresetKey: demoKey(preset), ...lib });
       if (saved?.problems.length) get().showToast(`Some saved work couldn't be loaded: ${saved.problems[0]}`);
       // Autosave: every committed change (drafts live in the session store and are never saved).
       useApp.subscribe((s, prev) => {

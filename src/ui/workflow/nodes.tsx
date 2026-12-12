@@ -229,22 +229,24 @@ export function OutputNodeView({ id }: NodeProps) {
           {rendered && (
             <div className="mt-1.5 space-y-1.5">
               <div className="flex items-center gap-1">
-                {ok ? <CheckCircle2 className="size-3.5 text-emerald-600" /> : <XCircle className="size-3.5 text-red-600" />}
-                <span className={ok ? "text-emerald-700" : "text-red-700"}>{ok ? "Ready to export" : "Fix errors to export"}</span>
-                <span className="ml-auto font-mono text-[10px] text-muted-foreground" title={`sha256 of the RGBA pixels: ${rendered.hash}`}>
+                {ok ? <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600" /> : <XCircle className="size-3.5 shrink-0 text-red-600" />}
+                <span className={cn("truncate", ok ? "text-emerald-700" : "text-red-700")}>{ok ? "Ready to export" : "Fix errors to export"}</span>
+              </div>
+              <p className="flex gap-1 font-mono text-[10px] text-muted-foreground">
+                <span>
+                  {rendered.width}×{rendered.height} · {Math.round(rendered.ms)} ms
+                </span>
+                <span className="ml-auto" title={`sha256 of the RGBA pixels: ${rendered.hash}`}>
                   {rendered.hash.slice(0, 10)}
                 </span>
-              </div>
+              </p>
               {issues.length > 0 && (
                 <div className="nowheel max-h-28 overflow-auto">
                   <IssueList issues={issues} />
                 </div>
               )}
-              <div className="flex items-center gap-2">
-                <p className="text-[10px] text-muted-foreground">
-                  {rendered.width}×{rendered.height} · {Math.round(rendered.ms)} ms
-                </p>
-                <Button size="xs" variant="outline" className="nodrag ml-auto" onClick={() => setBatchOpen(true)} title="Render this preset for every row of a CSV">
+              <div className="grid grid-cols-2 gap-1.5">
+                <Button size="xs" variant="outline" className="nodrag" onClick={() => setBatchOpen(true)} title="Render this preset for every row of a CSV">
                   <Layers className="size-3" /> Run batch…
                 </Button>
                 <Button

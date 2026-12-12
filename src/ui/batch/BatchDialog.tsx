@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import goldenFile from "../../../tests/golden/hashes.json"; // the same file CI checks: one source of truth
 import { buildReport, rowFile, rowOk, type RowOutcome } from "../../core/batch/report";
 import { compareRuns, summarize, type VerifyRow } from "../../core/batch/verify";
-import { canonicalJson } from "../../core/canonicalJson";
+import { demoKey } from "../../core/canonicalJson";
 import { fromCsv, slugify, type CsvRow, type PickedFile } from "../../core/csv/fromCsv";
 import type { Preset } from "../../core/schema/preset";
 import { useApp } from "../../state/app";
@@ -144,8 +144,8 @@ function Results({ phase, onCancel, onAgain }: { phase: Extract<Phase, { kind: "
   const runVerify = async () => {
     const first: Record<string, string> = {};
     for (const r of phase.rows) if (r.outcome?.rendered) first[r.row.set.name] = r.outcome.rendered.hash;
-    // Node goldens describe the untouched demo preset on the demo CSV rows; anything else has no golden.
-    const goldensApply = phase.demoCsv && canonicalJson(phase.preset) === useApp.getState().demoPresetKey;
+    // Node goldens describe the untouched demo design (name and id don't change pixels) on the demo CSV rows.
+    const goldensApply = phase.demoCsv && demoKey(phase.preset) === useApp.getState().demoPresetKey;
     const goldens = goldensApply ? Object.fromEntries(Object.keys(first).map((n) => [n, nodeGoldens[`demo_${n}`]!]).filter(([, h]) => h)) : null;
     setVerify({ running: true, rows: [], goldensApply });
     const again: Record<string, string> = {};
@@ -200,7 +200,7 @@ function Results({ phase, onCancel, onAgain }: { phase: Extract<Phase, { kind: "
           <b>Verify:</b> {vSum.sameAsFirst}/{vSum.rows} rows have identical pixels to the first run
           {verify!.goldensApply
             ? ` · ${vSum.matchesGolden}/${vSum.goldenChecked} equal to the golden hashes rendered by Node in CI (Linux).`
-            : " · no Node goldens for this run (they exist only for the unedited demo preset on the demo CSV)."}
+            : " · Node goldens not checked: they exist only for the unedited demo design on the demo CSV (use “Reset to demo” on the canvas to compare)."}
         </p>
       )}
       {phase.unused.length > 0 && <p className="text-amber-800">Ignored columns (no input with that name): {phase.unused.join(", ")}</p>}
