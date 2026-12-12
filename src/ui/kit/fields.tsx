@@ -1,5 +1,6 @@
 // Small control kit for the inspector. Every control reports live changes (→ draft) and a final commit.
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { HexColorPicker } from "react-colorful";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -197,16 +198,29 @@ export function ColorField({ value, onLive, onCommit }: { value: string; onLive:
   const latest = useRef(value);
   useEffect(() => setText(value), [value]);
   const ref = useRef<HTMLDivElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   useEffect(() => {
     if (!open) return;
     const close = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) {
+      if (!ref.current?.contains(e.target as Node) && !popRef.current?.contains(e.target as Node)) {
         setOpen(false);
         onCommit(latest.current);
       }
     };
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
+    // The popover is fixed to the window, so it closes (and keeps the colour) if the panel scrolls or the window resizes.
+    const done = () => {
+      setOpen(false);
+      onCommit(latest.current);
+    };
+    document.addEventListener("pointerdown", close, true); // capture: canvas boxes stop propagation
+    document.addEventListener("scroll", done, true);
+    window.addEventListener("resize", done);
+    return () => {
+      document.removeEventListener("pointerdown", close, true);
+      document.removeEventListener("scroll", done, true);
+      window.removeEventListener("resize", done);
+    };
   }, [open, onCommit]);
   const valid = (s: string) => /^#[0-9a-fA-F]{6}$/.test(s);
   return (
@@ -216,8 +230,14 @@ export function ColorField({ value, onLive, onCommit }: { value: string; onLive:
         aria-label="Pick color"
         className="size-7 shrink-0 rounded-md border"
         style={{ background: value }}
-        onClick={() => {
+        onClick={(e) => {
           latest.current = value;
+          // Keep the popover inside the window: under the swatch, or above it near the bottom edge.
+          const r = e.currentTarget.getBoundingClientRect();
+          const W = 216, H = 216, M = 8;
+          const left = Math.min(Math.max(M, r.left), window.innerWidth - W - M);
+          const top = r.bottom + 6 + H + M <= window.innerHeight ? r.bottom + 6 : Math.max(M, r.top - 6 - H);
+          setPos({ left, top });
           setOpen((o) => !o);
         }}
       />
@@ -231,8 +251,12 @@ export function ColorField({ value, onLive, onCommit }: { value: string; onLive:
         onBlur={() => (valid(text) ? onCommit(text.toUpperCase()) : setText(value))}
         onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
       />
-      {open && (
-        <div className="absolute top-9 left-0 z-50 rounded-lg border bg-popover p-2 shadow-lg">
+      {open &&
+        pos &&
+        // A portal, not a child: the field sits in a <label>, and a click inside a label "clicks" its button,
+        // which toggled the picker shut on the first drag.
+        createPortal(
+        <div ref={popRef} className="fixed z-50 rounded-lg border bg-popover p-2 shadow-lg" style={pos}>
           <HexColorPicker
             color={value}
             onChange={(c) => {
@@ -240,7 +264,8 @@ export function ColorField({ value, onLive, onCommit }: { value: string; onLive:
               onLive(latest.current);
             }}
           />
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
