@@ -7,6 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/compon
 import * as A from "../../core/actions/presetActions";
 import { canShip } from "../../core/render/issues";
 import { PLACEHOLDER_SET_ID, placeholderSet } from "../../core/inputSets";
+import { composerFor, composerInputSet } from "../../core/workflow/evaluate";
 import type { Box } from "../../core/schema/common";
 import { useApp } from "../../state/app";
 import { commitDraft, useSession, withDraft, type Draft } from "../../state/session";
@@ -19,12 +20,20 @@ import { Preview } from "./Preview";
 
 export function EditorPage({ presetId }: { presetId: string }) {
   const preset = useApp((s) => s.presets[presetId]);
-  const inputSets = useApp((s) => s.inputSets);
+  const rows = useApp((s) => s.inputSets);
+  const workflow = useApp((s) => s.workflow);
+  const presets = useApp((s) => s.presets);
   const apply = useApp((s) => s.apply);
   const { draft, setDraft, previewWith, setPreviewWith, zoom, setZoom, rendered, setRendered, select, selectedLayerId } = useSession();
   const [showJson, setShowJson] = useState(false);
 
   const shown = useMemo(() => (preset ? withDraft(preset, draft) : undefined), [preset, draft]);
+  // "Workflow inputs" = what the canvas wires into this preset's Composer (same evaluate() the Output node uses).
+  const workflowSet = useMemo(() => {
+    const c = workflow && composerFor(workflow, presetId);
+    return c ? composerInputSet(workflow, presets, c.id) : undefined;
+  }, [workflow, presets, presetId]);
+  const inputSets = useMemo(() => (workflowSet ? [workflowSet, ...rows] : rows), [workflowSet, rows]);
   const inputSet = useMemo(
     () => (!shown ? undefined : previewWith === PLACEHOLDER_SET_ID ? placeholderSet(shown) : (inputSets.find((s) => s.id === previewWith) ?? placeholderSet(shown))),
     [shown, previewWith, inputSets],
@@ -98,7 +107,8 @@ export function EditorPage({ presetId }: { presetId: string }) {
   const errors = issues.filter((i) => i.severity === "error").length;
   const setOptions = [
     { value: PLACEHOLDER_SET_ID, label: "Placeholders" },
-    ...inputSets.map((s) => ({ value: s.id, label: `Row: ${s.name}` })),
+    ...(workflowSet ? [{ value: workflowSet.id, label: "Workflow inputs" }] : []),
+    ...rows.map((s) => ({ value: s.id, label: `Row: ${s.name}` })),
   ];
 
   return (
