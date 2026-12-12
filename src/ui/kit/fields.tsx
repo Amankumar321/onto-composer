@@ -245,3 +245,60 @@ export function ColorField({ value, onLive, onCommit }: { value: string; onLive:
     </div>
   );
 }
+
+/** Required / optional pill for a preset input. Same control on the Composer ports and in the editor's Inputs list. */
+export function RequiredToggle({ required, onChange, className }: { required: boolean; onChange(required: boolean): void; className?: string }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={required}
+      title={required ? "Required: an output without a value is an error and can't be exported. Click to make optional." : "Optional: with no value, its layers are hidden. Click to make required."}
+      onClick={(e) => {
+        e.stopPropagation();
+        onChange(!required);
+      }}
+      className={cn(
+        "nodrag shrink-0 rounded-full border px-1.5 text-[10px] leading-4",
+        required ? "border-foreground bg-foreground text-background" : "border-border text-muted-foreground hover:border-foreground/40",
+        className,
+      )}
+    >
+      {required ? "required" : "optional"}
+    </button>
+  );
+}
+
+/** Text that looks like a label until you click it. Commits on Enter or blur; Esc or an empty value reverts. */
+export function InlineText({ value, onCommit, ariaLabel, className }: { value: string; onCommit(v: string): void; ariaLabel: string; className?: string }) {
+  const [text, setText] = useState(value);
+  const [prev, setPrev] = useState(value);
+  if (prev !== value) {
+    setPrev(value);
+    setText(value);
+  }
+  return (
+    <input
+      aria-label={ariaLabel}
+      title="Click to rename"
+      className={cn(
+        "nodrag min-w-0 rounded border border-transparent bg-transparent px-1 hover:border-border focus:border-ring focus:bg-background focus:outline-none",
+        className,
+      )}
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={() => {
+        const t = text.trim();
+        if (!t) setText(value);
+        else if (t !== value) onCommit(t);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+        if (e.key === "Escape") {
+          setText(value);
+          setTimeout(() => (e.target as HTMLInputElement).blur());
+        }
+        e.stopPropagation(); // typing here must not trigger editor/canvas shortcuts (Delete, arrows)
+      }}
+    />
+  );
+}

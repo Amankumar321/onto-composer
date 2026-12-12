@@ -3,6 +3,7 @@
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { AlertTriangle, CheckCircle2, Download, Layers, ExternalLink, Plus, Trash2, XCircle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { inputTypes } from "../../core/registry/inputTypes";
 import { canShip } from "../../core/render/issues";
 import type { Preset } from "../../core/schema/preset";
 import { OUTPUT_PORT, type InputNode } from "../../core/schema/workflow";
@@ -12,7 +13,9 @@ import { useApp } from "../../state/app";
 import { useSession } from "../../state/session";
 import { renderClient } from "../../worker/instance";
 import type { Rendered } from "../../worker/protocol";
+import { updateInput } from "../../core/actions/presetActions";
 import { IssueList } from "../editor/IssueList";
+import { InlineText, RequiredToggle } from "../kit/fields";
 import { BatchDialog } from "../batch/BatchDialog";
 import { exportPng, pngName } from "../exportPng";
 import { inputTypeUi } from "../inputTypeUi";
@@ -73,6 +76,7 @@ export function ComposerNodeView({ id }: NodeProps) {
   const workflow = useApp((s) => s.workflow)!;
   const presets = useApp((s) => s.presets);
   const applyWorkflow = useApp((s) => s.applyWorkflow);
+  const apply = useApp((s) => s.apply);
   const setPreviewWith = useSession((s) => s.setPreviewWith);
   const node = workflow.nodes.find((n) => n.id === id);
   if (node?.type !== "composer") return null;
@@ -82,7 +86,8 @@ export function ComposerNodeView({ id }: NodeProps) {
   const dead = deadEdges(workflow, presets);
   const set = composerInputSet(workflow, presets, id);
   const deadPorts = into.filter((e) => dead.has(e.id) && !preset?.inputs.some((i) => i.key === e.to.port));
-  const missing = preset?.inputs.filter((i) => i.required && !(i.key in set.values)) ?? [];
+  // Same rule as the renderer's check: absent or empty (e.g. blank text) counts as missing.
+  const missing = preset?.inputs.filter((i) => i.required && (set.values[i.key] === undefined || inputTypes[i.type].isEmpty(set.values[i.key]!))) ?? [];
   const problems = into.filter((e) => dead.has(e.id)).length + missing.length;
 
   return (
@@ -132,8 +137,13 @@ export function ComposerNodeView({ id }: NodeProps) {
             <li key={input.key} className="relative flex items-center gap-1.5 py-0.5 pl-1" title={bad ?? undefined}>
               <Handle id={input.key} type="target" position={Position.Left} className={handleCls} style={{ background: ui.color, left: -11 }} />
               <ui.icon className="size-3" style={{ color: ui.color }} />
-              <span className={cn(bad && "text-red-600")}>{input.name}</span>
-              {input.required && <span className="text-muted-foreground">*</span>}
+              <InlineText
+                ariaLabel={`Rename input ${input.key}`}
+                className={cn("w-24 shrink", bad && "text-red-600")}
+                value={input.name}
+                onCommit={(name) => apply(node.data.presetId, (p) => updateInput(p, input.key, { name }))}
+              />
+              <RequiredToggle required={input.required} onChange={(required) => apply(node.data.presetId, (p) => updateInput(p, input.key, { required }))} />
               {missing.includes(input) && <span className="ml-auto text-[10px] text-red-600">needs a value</span>}
               {!wire && !input.required && <span className="ml-auto text-[10px] text-muted-foreground">not wired</span>}
             </li>

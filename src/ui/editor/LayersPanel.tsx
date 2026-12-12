@@ -7,7 +7,7 @@ import { contentOf } from "../../core/schema/common";
 import type { Layer, Preset } from "../../core/schema/preset";
 import { useApp } from "../../state/app";
 import { useSession } from "../../state/session";
-import { Section } from "../kit/fields";
+import { InlineText, RequiredToggle, Section } from "../kit/fields";
 import { inputTypeUi } from "../inputTypeUi";
 import { layerUi } from "../layerUi";
 
@@ -110,14 +110,18 @@ function InputsSection({ presetId, preset }: { presetId: string; preset: Preset 
     <Section title="Inputs">
       <ul className="space-y-0.5">
         {preset.inputs.map((i) => (
-          <li key={i.key} className="group flex items-center gap-1.5 rounded px-1.5 py-1 hover:bg-muted">
-            {(() => { const Icon = inputTypeUi[i.type].icon; return <Icon className="size-3.5 text-muted-foreground" />; })()}
-            <span className="flex-1 truncate text-xs">
-              {i.name} <code className="text-[10px] text-muted-foreground">{i.key}</code>
-            </span>
-            {i.required && <span className="text-[10px] text-muted-foreground">required</span>}
-            {!used.has(i.key) && <span className="rounded bg-muted px-1 text-[10px] text-muted-foreground">unused</span>}
-            <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100">
+          <li key={i.key} className="group rounded px-1.5 py-1 hover:bg-muted">
+            <div className="flex items-center gap-1">
+              {(() => { const Icon = inputTypeUi[i.type].icon; return <Icon className="size-3.5 shrink-0 text-muted-foreground" />; })()}
+              <InlineText ariaLabel={`Rename input ${i.key}`} className="flex-1 text-xs" value={i.name} onCommit={(name) => apply(presetId, (p) => A.updateInput(p, i.key, { name }))} />
+              <RequiredToggle required={i.required} onChange={(required) => apply(presetId, (p) => A.updateInput(p, i.key, { required }))} />
+            </div>
+            <div className="flex h-5 items-center gap-1 pl-5 text-[10px] text-muted-foreground">
+              <span title="The key never changes: it is the CSV column name and what layers and wires point to">
+                key <code>{i.key}</code>
+              </span>
+              {!used.has(i.key) && <span className="rounded bg-muted px-1">unused</span>}
+              <div className="ml-auto flex items-center gap-0.5 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
               <IconBtn label="Move up (Composer port order)" onClick={() => apply(presetId, (p) => A.reorderInput(p, i.key, "up"))}>
                 <ArrowUp />
               </IconBtn>
@@ -127,6 +131,7 @@ function InputsSection({ presetId, preset }: { presetId: string; preset: Preset 
               <IconBtn label="Delete input" onClick={() => apply(presetId, (p) => A.removeInput(p, i.key))}>
                 <Trash2 />
               </IconBtn>
+              </div>
             </div>
           </li>
         ))}
