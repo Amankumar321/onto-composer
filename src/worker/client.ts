@@ -66,7 +66,9 @@ export class RenderClient {
       this.sendAssets(job.preset, job.inputSet);
       this.post({ type: "render", id, preset: job.preset, inputSet: job.inputSet });
     } else {
-      this.post({ type: "encode", id, ...job.image, pixels: job.image.pixels.slice() });
+      // Explicit fields: callers pass a whole Rendered (which has its own `id`); spreading it would replace this job's id.
+      const { width, height, pixels } = job.image;
+      this.post({ type: "encode", id, width, height, pixels: pixels.slice() });
     }
   }
 
