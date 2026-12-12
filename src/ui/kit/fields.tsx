@@ -72,7 +72,10 @@ export function NumberField({
     if (n === null) {
       setText(fmt(value));
       onCancel?.();
-    } else onCommit(n);
+    } else {
+      setText(fmt(n)); // shows the clamped value even if it equals the current one
+      onCommit(n);
+    }
   };
 
   return (
