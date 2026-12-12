@@ -26,9 +26,9 @@ Try it: edit the Title node, click **Edit ↗** to open the layout editor, then 
 
 ## 3. Verification
 - **Golden pixel tests:** sha256 of the RGBA pixels for edge cases and the 5 demo rows, in CI on Linux and on macOS. 73 tests in total.
-- **Verify in the app:** it re-renders every row and compares the hashes with the first run and with the CI goldens. ✓ Chrome (macOS) · Safari: _TODO_ · Firefox: _TODO_.
+- **Verify in the app:** it re-renders every row and compares the hashes with the first run and with the CI goldens. Chrome and Safari on macOS: 5/5 demo rows identical on re-render and equal to the goldens made by Node on Linux.
 - **Export:** I decoded the exported PNGs and the zip, and their hashes equal the hashes on screen and the goldens. I also clicked through every feature in headless Chrome with a script.
-- **Not verified:** Windows and Linux browsers, mobile, batches over ~20 rows, colour profiles inside images.
+- **Not verified:** Firefox, Windows and Linux browsers, mobile, batches over ~20 rows, colour profiles inside images.
 
 ## 4. An agent's wrong work
 _TODO: confirm._ The agent built Export PNG, and typecheck and tests passed. I had it download and decode the file in a real browser: the export **never finished**. It had spread the whole render result into the worker message, so the old render's `id` replaced the job's `id`, the reply matched no job, and the queue stalled. We fixed it by sending only `width`, `height` and `pixels`. Since then every feature ends with a browser check, not just green tests.
