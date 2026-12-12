@@ -1,5 +1,5 @@
 // The layout editor: top bar · inputs + layers · live preview · inspector.
-import { AlertTriangle, ArrowLeft, Braces, CheckCircle2 } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Braces, CheckCircle2, Download } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -12,6 +12,7 @@ import type { Box } from "../../core/schema/common";
 import { useApp } from "../../state/app";
 import { commitDraft, useSession, withDraft, type Draft } from "../../state/session";
 import { renderClient } from "../../worker/instance";
+import { exportPng, pngName } from "../exportPng";
 import { NativeSelect, Segmented } from "../kit/fields";
 import { Inspector } from "./Inspector";
 import { IssueList } from "./IssueList";
@@ -40,12 +41,19 @@ export function EditorPage({ presetId }: { presetId: string }) {
   );
 
   // Render whenever the shown preset or input set changes. Newest request wins.
+  // `fresh` = the buffer on screen was rendered from exactly what is shown now (export encodes only that).
+  const [fresh, setFresh] = useState(false);
   useEffect(() => {
     if (!shown || !inputSet) return;
     let cancelled = false;
+    setFresh(false);
     renderClient()
       .renderPreview(shown, inputSet)
-      .then((r) => !cancelled && r && setRendered(r))
+      .then((r) => {
+        if (cancelled || !r) return;
+        setRendered(r);
+        setFresh(true);
+      })
       .catch((e: Error) => !cancelled && setRendered(null, e.message));
     return () => {
       cancelled = true;
@@ -104,6 +112,14 @@ export function EditorPage({ presetId }: { presetId: string }) {
   if (!preset || !shown) return <div className="p-8 text-sm">Preset not found. <a className="underline" href="#/">Back</a></div>;
 
   const issues = rendered?.issues ?? [];
+  const exportable = !!rendered && fresh && !draft && canShip(rendered);
+  const exportTitle = draft
+    ? "Finish the edit first"
+    : !rendered || !fresh
+      ? "Rendering…"
+      : !canShip(rendered)
+        ? "Fix the errors first"
+        : `Download ${pngName(preset.name, inputSet?.name ?? "")} — the exact pixels on screen`;
   const errors = issues.filter((i) => i.severity === "error").length;
   const setOptions = [
     { value: PLACEHOLDER_SET_ID, label: "Placeholders" },
@@ -151,6 +167,14 @@ export function EditorPage({ presetId }: { presetId: string }) {
           </DropdownMenu>
           <Button variant="outline" size="sm" onClick={() => setShowJson(true)} title="The preset is plain data">
             <Braces className="size-4" /> JSON
+          </Button>
+          <Button
+            size="sm"
+            disabled={!exportable}
+            title={exportTitle}
+            onClick={() => rendered && inputSet && void exportPng(rendered, pngName(preset.name, inputSet.name))}
+          >
+            <Download className="size-4" /> Export PNG
           </Button>
         </div>
       </header>

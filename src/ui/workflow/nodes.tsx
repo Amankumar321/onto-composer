@@ -1,7 +1,7 @@
 // The three node views. Each reads the workflow and presets from the store by node id;
 // React Flow only knows ids and positions (adapter in WorkflowPage).
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { AlertTriangle, CheckCircle2, ExternalLink, Plus, Trash2, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Download, ExternalLink, Plus, Trash2, XCircle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { canShip } from "../../core/render/issues";
 import type { Preset } from "../../core/schema/preset";
@@ -13,7 +13,9 @@ import { useSession } from "../../state/session";
 import { renderClient } from "../../worker/instance";
 import type { Rendered } from "../../worker/protocol";
 import { IssueList } from "../editor/IssueList";
+import { exportPng, pngName } from "../exportPng";
 import { inputTypeUi } from "../inputTypeUi";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 /** Drop a wire on this port of a Composer to add a new preset input of the wire's type. */
@@ -180,7 +182,9 @@ export function OutputNodeView({ id }: NodeProps) {
   const [error, setError] = useState<string | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
 
+  const [fresh, setFresh] = useState(false); // the thumbnail is the render of the current source
   useEffect(() => {
+    setFresh(false);
     if (!source) return setRendered(null);
     let cancelled = false;
     renderClient()
@@ -188,6 +192,7 @@ export function OutputNodeView({ id }: NodeProps) {
       .then((r) => {
         if (cancelled || !r) return;
         setRendered(r);
+        setFresh(true);
         setError(null);
       })
       .catch((e: Error) => !cancelled && setError(e.message));
@@ -232,9 +237,20 @@ export function OutputNodeView({ id }: NodeProps) {
                   <IssueList issues={issues} />
                 </div>
               )}
-              <p className="text-[10px] text-muted-foreground">
-                {rendered.width}×{rendered.height} · {Math.round(rendered.ms)} ms
-              </p>
+              <div className="flex items-center gap-2">
+                <p className="text-[10px] text-muted-foreground">
+                  {rendered.width}×{rendered.height} · {Math.round(rendered.ms)} ms
+                </p>
+                <Button
+                  size="xs"
+                  className="nodrag ml-auto"
+                  disabled={!ok || !fresh}
+                  title={!fresh ? "Rendering…" : ok ? "Download exactly these pixels" : "Fix the errors first"}
+                  onClick={() => source && void exportPng(rendered, pngName(source.preset.name, "workflow"))}
+                >
+                  <Download className="size-3" /> Export PNG
+                </Button>
+              </div>
             </div>
           )}
         </>
