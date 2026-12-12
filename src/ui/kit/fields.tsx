@@ -1,0 +1,227 @@
+// Small control kit for the inspector. Every control reports live changes (→ draft) and a final commit.
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { HexColorPicker } from "react-colorful";
+import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
+
+export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: ReactNode }) {
+  return (
+    <label className="grid grid-cols-[88px_1fr] items-center gap-2 text-xs">
+      <span className="text-muted-foreground">{label}</span>
+      <div className="min-w-0">
+        {children}
+        {hint && <div className="mt-1 text-[11px] text-muted-foreground">{hint}</div>}
+      </div>
+    </label>
+  );
+}
+
+export function Section({ title, children, right }: { title: string; children: ReactNode; right?: ReactNode }) {
+  return (
+    <section className="space-y-2 border-b px-3 py-3">
+      <div className="flex items-center justify-between">
+        <h3 className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{title}</h3>
+        {right}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/**
+ * Number input: typing previews live (onLive), Enter/blur commits once (onCommit), Esc cancels.
+ * Arrow keys step by `step` (Shift ×10).
+ */
+export function NumberField({
+  value,
+  onLive,
+  onCommit,
+  onCancel,
+  step = 1,
+  min,
+  max,
+  suffix,
+  className,
+  ariaLabel,
+}: {
+  value: number;
+  onLive?: (v: number) => void;
+  onCommit: (v: number) => void;
+  onCancel?: () => void;
+  step?: number;
+  min?: number;
+  max?: number;
+  suffix?: string;
+  className?: string;
+  ariaLabel?: string;
+}) {
+  const [text, setText] = useState(fmt(value));
+  const editing = useRef(false);
+  useEffect(() => {
+    if (!editing.current) setText(fmt(value));
+  }, [value]);
+
+  const parse = (s: string) => {
+    const n = Number(s);
+    if (s.trim() === "" || !Number.isFinite(n)) return null;
+    return clamp(n, min, max);
+  };
+  const commit = () => {
+    editing.current = false;
+    const n = parse(text);
+    if (n === null) {
+      setText(fmt(value));
+      onCancel?.();
+    } else onCommit(n);
+  };
+
+  return (
+    <div className={cn("relative", className)}>
+      <Input
+        aria-label={ariaLabel}
+        className="h-7 px-2 pr-7 text-xs tabular-nums"
+        value={text}
+        inputMode="decimal"
+        onFocus={() => (editing.current = true)}
+        onChange={(e) => {
+          setText(e.target.value);
+          const n = parse(e.target.value);
+          if (n !== null) onLive?.(n);
+        }}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+          else if (e.key === "Escape") {
+            editing.current = false;
+            setText(fmt(value));
+            onCancel?.();
+            (e.target as HTMLInputElement).blur();
+          } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+            e.preventDefault();
+            const base = parse(text) ?? value;
+            const n = clamp(round(base + (e.key === "ArrowUp" ? 1 : -1) * step * (e.shiftKey ? 10 : 1)), min, max);
+            setText(fmt(n));
+            onLive?.(n);
+          }
+        }}
+      />
+      {suffix && <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-[10px] text-muted-foreground">{suffix}</span>}
+    </div>
+  );
+}
+
+const round = (n: number) => Math.round(n * 1000) / 1000;
+const fmt = (n: number) => String(round(n));
+const clamp = (n: number, min?: number, max?: number) => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, n));
+
+export function NativeSelect<T extends string>({
+  value,
+  options,
+  onChange,
+  ariaLabel,
+}: {
+  value: T;
+  options: readonly { value: T; label: string }[];
+  onChange: (v: T) => void;
+  ariaLabel?: string;
+}) {
+  return (
+    <select
+      aria-label={ariaLabel}
+      className="h-7 w-full rounded-md border bg-background px-2 text-xs"
+      value={value}
+      onChange={(e) => onChange(e.target.value as T)}
+    >
+      {options.map((o) => (
+        <option key={o.value} value={o.value}>
+          {o.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** Segmented buttons (alignment, fit…). */
+export function Segmented<T extends string>({
+  value,
+  options,
+  onChange,
+}: {
+  value: T;
+  options: readonly { value: T; label: ReactNode; title: string }[];
+  onChange: (v: T) => void;
+}) {
+  return (
+    <div className="inline-flex rounded-md border p-0.5">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          title={o.title}
+          aria-label={o.title}
+          aria-pressed={o.value === value}
+          onClick={() => onChange(o.value)}
+          className={cn("h-6 min-w-7 rounded px-1.5 text-xs", o.value === value ? "bg-primary text-primary-foreground" : "hover:bg-muted")}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Hex color: swatch opens a picker (live), hex text field (commit on Enter/blur). */
+export function ColorField({ value, onLive, onCommit }: { value: string; onLive: (hex: string) => void; onCommit: (hex: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState(value);
+  const latest = useRef(value);
+  useEffect(() => setText(value), [value]);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) {
+        setOpen(false);
+        onCommit(latest.current);
+      }
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [open, onCommit]);
+  const valid = (s: string) => /^#[0-9a-fA-F]{6}$/.test(s);
+  return (
+    <div ref={ref} className="relative flex items-center gap-2">
+      <button
+        type="button"
+        aria-label="Pick color"
+        className="size-7 shrink-0 rounded-md border"
+        style={{ background: value }}
+        onClick={() => {
+          latest.current = value;
+          setOpen((o) => !o);
+        }}
+      />
+      <Input
+        className="h-7 px-2 text-xs uppercase tabular-nums"
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          if (valid(e.target.value)) onLive(e.target.value.toUpperCase());
+        }}
+        onBlur={() => (valid(text) ? onCommit(text.toUpperCase()) : setText(value))}
+        onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+      />
+      {open && (
+        <div className="absolute top-9 left-0 z-50 rounded-lg border bg-popover p-2 shadow-lg">
+          <HexColorPicker
+            color={value}
+            onChange={(c) => {
+              latest.current = c.toUpperCase();
+              onLive(latest.current);
+            }}
+          />
+        </div>
+      )}
+    </div>
+  );
+}

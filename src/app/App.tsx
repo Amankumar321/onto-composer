@@ -1,51 +1,56 @@
-import { useEffect, useRef, useState } from "react";
-import type { WorkerResponse } from "../worker/render.worker";
-import { SPIKE_GOLDEN } from "../core/render/spikeGolden";
+// Two views via the URL hash (refresh and back work; no router library, no server rewrites):
+//   #/                 → workflow canvas (step 3)
+//   #/presets/:id      → layout editor
+import { useEffect, useSyncExternalStore } from "react";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { useApp } from "../state/app";
+import { EditorPage } from "../ui/editor/EditorPage";
+import { Toast } from "../ui/Toast";
 
-type State = { status: "loading" } | { status: "error"; message: string } | Extract<WorkerResponse, { type: "spike" }>;
+const subscribe = (cb: () => void) => {
+  window.addEventListener("hashchange", cb);
+  return () => window.removeEventListener("hashchange", cb);
+};
+const useHash = () => useSyncExternalStore(subscribe, () => window.location.hash);
 
 export function App() {
-  const [state, setState] = useState<State>({ status: "loading" } as State);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const hash = useHash();
+  const { status, error, presets, init } = useApp();
+  useEffect(() => void init(), [init]);
 
-  useEffect(() => {
-    const worker = new Worker(new URL("../worker/render.worker.ts", import.meta.url), { type: "module" });
-    worker.onmessage = (e: MessageEvent<WorkerResponse>) => {
-      if (e.data.type === "error") setState({ status: "error", message: e.data.message });
-      else setState(e.data);
-    };
-    worker.postMessage({ type: "spike" });
-    return () => worker.terminate();
-  }, []);
+  if (status === "loading") return <Centered>Loading demo assets…</Centered>;
+  if (status === "error") return <Centered>Couldn't start: {error}</Centered>;
 
-  useEffect(() => {
-    if (!("pixels" in state) || !canvasRef.current) return;
-    const { pixels, width, height } = state;
-    const ctx = canvasRef.current.getContext("2d")!;
-    ctx.putImageData(new ImageData(new Uint8ClampedArray(pixels), width, height), 0, 0);
-  }, [state]);
-
+  const m = hash.match(/^#\/presets\/([^/]+)$/);
+  const view = m ? <EditorPage presetId={decodeURIComponent(m[1]!)} /> : <Home presets={Object.values(presets)} />;
   return (
-    <main style={{ fontFamily: "system-ui, sans-serif", padding: 32, maxWidth: 720 }}>
-      <h1 style={{ fontSize: 20 }}>Onto Composer: Skia check</h1>
-      {"status" in state && state.status === "loading" && <p>Loading renderer…</p>}
-      {"status" in state && state.status === "error" && <p style={{ color: "crimson" }}>Error: {state.message}</p>}
-      {"pixels" in state && (
-        <>
-          <canvas ref={canvasRef} width={state.width} height={state.height} style={{ border: "1px solid #ddd" }} />
-          <p>
-            Browser hash: <code>{state.hash.slice(0, 16)}…</code> ({state.ms} ms)
-            <br />
-            Node CI hash: <code>{SPIKE_GOLDEN.slice(0, 16)}…</code>
-            <br />
-            <strong style={{ color: state.hash === SPIKE_GOLDEN ? "green" : "crimson" }}>
-              {state.hash === SPIKE_GOLDEN ? "✓ identical pixels to Node" : "✗ pixels differ from Node"}
-            </strong>
-            <br />
-            Missing-glyph check: {state.missingGlyphs ? "✓ detects emoji not in font" : "✗"}
-          </p>
-        </>
-      )}
-    </main>
+    <TooltipProvider>
+      {view}
+      <Toast />
+    </TooltipProvider>
   );
+}
+
+function Home({ presets }: { presets: { id: string; name: string }[] }) {
+  return (
+    <Centered>
+      <div className="space-y-3 text-left">
+        <h1 className="text-lg font-semibold">Onto Composer</h1>
+        <p className="text-sm text-muted-foreground">The workflow canvas comes next. Presets:</p>
+        <ul className="list-disc pl-5 text-sm">
+          {presets.map((p) => (
+            <li key={p.id}>
+              <a className="underline" href={`#/presets/${encodeURIComponent(p.id)}`}>
+                {p.name}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Centered>
+  );
+}
+
+function Centered({ children }: { children: React.ReactNode }) {
+  return <div className="grid h-screen place-items-center p-8 text-sm">{children}</div>;
 }
