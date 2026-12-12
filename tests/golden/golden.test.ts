@@ -5,7 +5,10 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { encodePng } from "../../src/core/render/png";
 import { Renderer } from "../../src/core/render/render";
 import type { CanvasKit } from "canvaskit-wasm";
+import { fromCsv } from "../../src/core/csv/fromCsv";
+import { canShip } from "../../src/core/render/issues";
 import { inputSet, makeFixture, type Fixture } from "../fixtures/preset";
+import { loadDemo } from "../demo";
 import { loadCk, sha256 } from "../helpers";
 
 const HASHES = "tests/golden/hashes.json";
@@ -50,6 +53,25 @@ describe("golden pixels", () => {
     const b = await renderer.render(fx.preset, cases().shrinks);
     expect(sha256(b.image.pixels)).toBe(sha256(a.image.pixels));
   });
+
+  // The 5 demo input sets from public/demo/demo.csv, on the real demo preset and assets.
+  const demo = loadDemo();
+  const parsed = fromCsv(demo.csv, demo.preset, demo.files);
+  if (!parsed.ok) throw new Error(parsed.error);
+  for (const row of parsed.rows) {
+    it(`demo: ${row.set.name}`, async () => {
+      const r = await new Renderer(ck, demo.store).render(demo.preset, row.set);
+      expect(r.issues.filter((i) => i.severity === "error")).toEqual([]);
+      expect(canShip(r)).toBe(true);
+      const hash = sha256(r.image.pixels);
+      actual[`demo_${row.set.name}`] = hash;
+      if (pngDir) {
+        mkdirSync(pngDir, { recursive: true });
+        writeFileSync(`${pngDir}/demo_${row.set.name}.png`, encodePng(ck, r.image));
+      }
+      if (!update) expect(hash, `demo "${row.set.name}" pixels changed`).toBe(goldens[`demo_${row.set.name}`]);
+    });
+  }
 
   it.runIf(update)("writes hashes.json", () => {
     writeFileSync(HASHES, JSON.stringify(actual, null, 2) + "\n");
