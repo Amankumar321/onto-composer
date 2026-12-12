@@ -59,6 +59,9 @@ describe("text fit", () => {
     const r = await render(inputSet("split", { product: { asset: fx.assets.tall }, title: "Wooden Supercalifragilistic" }));
     const p = planOf<TextPlan>(r, "layer_title");
     expect(p.overflow).toBe(true); // 20 letters can't fit 240px even at 34px → error, not a silent split
+    // …and even in that error state the word is not split: it is laid out whole and clipped at the box edge.
+    expect(p.layoutWidth).toBeGreaterThan(p.box.width);
+    expect(p.lineCount).toBe(2); // "Wooden" / "Supercalifragilistic"
   });
 
   it("wraps accented / multi-byte text without false 'split word' reports", async () => {

@@ -14,6 +14,10 @@ export interface TextPlan extends BasePlan {
   lineCount: number;
   textHeight: number;
   offsetY: number; // from box top, per verticalAlign
+  /** Paragraph width. Equals the box width, except on overflow when one word is wider than the box:
+   *  then it is the word's width, so the word is clipped at the box edge instead of split (never "Recorde / r"). */
+  layoutWidth: number;
+  offsetX: number; // keeps left/center/right anchored to the box when layoutWidth > box width
 }
 
 /** Same cleaning everywhere: NFC, one kind of line break, no outer whitespace. */
@@ -90,6 +94,20 @@ export const textLayerType: LayerTypeDef<TextLayer, TextPlan> = {
       });
     }
 
+    // A word wider than the box (only possible on overflow): lay out wide enough for it, then clip.
+    // Skia's min intrinsic width can be a little under what the word needs, so widen until nothing is split.
+    let layoutWidth = box.width;
+    if (!fits) {
+      layoutWidth = Math.max(box.width, Math.ceil(m.longestWord));
+      m = ctx.measurer.measure(text, style, fontSize, layoutWidth);
+      while (m.brokeWord && layoutWidth < box.width * 4) {
+        layoutWidth = Math.ceil(layoutWidth * 1.02) + 1;
+        m = ctx.measurer.measure(text, style, fontSize, layoutWidth);
+      }
+    }
+    const extra = layoutWidth - box.width;
+    const offsetX = style.textAlign === "left" ? 0 : style.textAlign === "center" ? -extra / 2 : -extra;
+
     const free = box.height - m.height;
     const offsetY = style.verticalAlign === "top" ? 0 : style.verticalAlign === "middle" ? free / 2 : free;
 
@@ -105,6 +123,8 @@ export const textLayerType: LayerTypeDef<TextLayer, TextPlan> = {
         lineCount: m.lineCount,
         textHeight: m.height,
         offsetY: fits ? offsetY : 0,
+        layoutWidth,
+        offsetX,
       },
       issues,
     };
@@ -112,13 +132,13 @@ export const textLayerType: LayerTypeDef<TextLayer, TextPlan> = {
 
   paint(layer, plan, { ck, canvas, fonts }) {
     const { box } = plan;
-    const para = buildParagraph(ck, fonts, plan.text, layer.style, plan.fontSize, box.width);
+    const para = buildParagraph(ck, fonts, plan.text, layer.style, plan.fontSize, plan.layoutWidth);
     try {
       if (plan.overflow) {
         canvas.save();
         canvas.clipRect(ck.XYWHRect(box.x, box.y, box.width, box.height), ck.ClipOp.Intersect, true);
       }
-      canvas.drawParagraph(para, box.x, box.y + plan.offsetY);
+      canvas.drawParagraph(para, box.x + plan.offsetX, box.y + plan.offsetY);
       if (plan.overflow) canvas.restore();
     } finally {
       para.delete();
