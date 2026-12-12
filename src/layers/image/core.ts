@@ -43,6 +43,15 @@ export const imageLayerType: LayerTypeDef<ImageLayer, ImagePlan> = {
   schema: ImageLayer,
   accepts: "image",
 
+  create({ id, name, preset }) {
+    const { width: W, height: H } = preset.artboard;
+    return {
+      id, name, type: "image", visible: true, opacity: 1, blendMode: "normal",
+      box: { x: W * 0.25, y: H * 0.25, width: W * 0.5, height: H * 0.5 },
+      style: { objectFit: "contain", objectPosition: { x: 0.5, y: 0.5 }, trim: false },
+    };
+  },
+
   assets: (_layer, value) => (value && isAssetValue(value) ? [value.asset] : []),
 
   layout(layer, value, ctx) {

@@ -1,14 +1,17 @@
 // Every change to a preset is one named, pure action: (preset, args) → new preset.
 // The UI, tests, scripts (and later AI agents) all edit presets only through these.
 // An action that would break a rule throws ActionError with a message for the user.
-import { produce, type Draft } from "immer";
+import { current, produce, type Draft } from "immer";
 import { slugify } from "../csv/fromCsv";
-import type { Box, BlendMode, Content, InputType } from "../schema/common";
+import { contentOf, type Box, type BlendMode, type Content, type InputType } from "../schema/common";
+import { layerTypeOf, type LayerTypeName } from "../registry/layerTypes";
 import type { Layer, Preset, PresetInput } from "../schema/preset";
-import { defaultMinFontSize, type TextStyle } from "../../layers/text/schema";
+import type { TextStyle } from "../../layers/text/schema";
 import type { ImageStyle } from "../../layers/image/schema";
 
-export class ActionError extends Error {}
+import { ActionError } from "./actionError";
+
+export { ActionError };
 
 const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().replace(/-/g, "").slice(0, 10)}`;
 
@@ -58,32 +61,28 @@ export const setLayerProps = (p: Preset, id: string, props: LayerProps) =>
   });
 
 // ── Per-type style ────────────────────────────────────────
-export const setTextStyle = (p: Preset, id: string, patch: Partial<TextStyle>) =>
+/** Any layer type's style. The type's own rules (registry `patchStyle`) run first; the result must pass its schema. */
+export const setLayerStyle = (p: Preset, id: string, patch: Record<string, unknown>) =>
   produce(p, (d) => {
-    const l = findLayer(d, id);
-    if (l.type !== "text") throw new ActionError("Not a text layer");
-    const next = { ...l.style, ...patch };
-    // Keep the font pair valid: switching family picks the nearest weight it has.
-    if (patch.fontFamily !== undefined || patch.fontWeight !== undefined) {
-      const weights = d.fonts.filter((f) => f.family === next.fontFamily).map((f) => f.weight);
-      if (weights.length === 0) throw new ActionError(`Font ${next.fontFamily} is not in this preset`);
-      if (!weights.includes(next.fontWeight)) {
-        next.fontWeight = weights.reduce((a, b) => (Math.abs(b - next.fontWeight) < Math.abs(a - next.fontWeight) ? b : a));
-      }
-    }
-    if (patch.fontSize !== undefined && patch.minFontSize === undefined && next.minFontSize > next.fontSize) next.minFontSize = next.fontSize;
-    if (next.minFontSize > next.fontSize) throw new ActionError("Min size can't be larger than the font size");
-    if (next.fontSize < 1 || next.minFontSize < 1) throw new ActionError("Font size must be at least 1px");
-    if (!(next.lineHeight > 0)) throw new ActionError("Line height must be above 0");
-    l.style = next;
+    const l = findLayer(d, id) as Draft<Layer> & { style?: object };
+    if (!l.style) throw new ActionError(`A ${l.type} layer has no style`);
+    const def = layerTypeOf(l.type);
+    const style = current(l.style);
+    const next = (def.patchStyle ? def.patchStyle(style, patch, p) : { ...style, ...patch }) as object;
+    const check = def.schema.safeParse({ ...current(l), style: next });
+    if (!check.success) throw new ActionError(`Invalid ${l.type} style: ${check.error.issues[0]?.message ?? "unknown problem"}`);
+    (l as { style: object }).style = next;
   });
 
-export const setImageStyle = (p: Preset, id: string, patch: Partial<ImageStyle>) =>
-  produce(p, (d) => {
-    const l = findLayer(d, id);
-    if (l.type !== "image") throw new ActionError("Not an image layer");
-    l.style = { ...l.style, ...patch };
-  });
+/** Typed shortcuts (same action, checked layer type). */
+export const setTextStyle = (p: Preset, id: string, patch: Partial<TextStyle>) => {
+  if (p.layers.find((l) => l.id === id)?.type !== "text") throw new ActionError("Not a text layer");
+  return setLayerStyle(p, id, patch);
+};
+export const setImageStyle = (p: Preset, id: string, patch: Partial<ImageStyle>) => {
+  if (p.layers.find((l) => l.id === id)?.type !== "image") throw new ActionError("Not an image layer");
+  return setLayerStyle(p, id, patch);
+};
 
 // ── Order (layers are back → front; "up" = toward the front) ──
 export type Reorder = "up" | "down" | "front" | "back";
@@ -105,36 +104,22 @@ function uniqueKey(p: Preset | Draft<Preset>, name: string): string {
 }
 
 /** Adds a layer of a type AND a new input of the matching type, wired to it. Returns the new layer id. */
-export function addLayer(p: Preset, type: "text" | "image", opts: { id?: string; name?: string } = {}): { preset: Preset; layerId: string } {
+/** Adds a layer of any registered type (defaults from the type's `create`). A type that shows an input
+ *  also gets a new input of that type, wired to it. Returns the new layer id. */
+export function addLayer(p: Preset, type: LayerTypeName, opts: { id?: string; name?: string } = {}): { preset: Preset; layerId: string } {
+  const def = layerTypeOf(type);
   const layerId = opts.id ?? newId("layer");
   const count = p.layers.filter((l) => l.type === type).length + 1;
-  const name = opts.name ?? (type === "text" ? `Text ${count}` : `Image ${count}`);
-  const { width: W, height: H } = p.artboard;
+  const name = opts.name ?? `${type[0]!.toUpperCase()}${type.slice(1)} ${count}`;
+  const layer: Record<string, unknown> = { ...def.create({ id: layerId, name, preset: p }) };
+  layer.box = roundBox(layer.box as Box);
   const preset = produce(p, (d) => {
-    const key = uniqueKey(d, name);
-    d.inputs.push({ key, type, name, required: false });
-    const base = { id: layerId, name, visible: true, opacity: 1, blendMode: "normal" as const, content: { type: "input" as const, key } };
-    if (type === "text") {
-      const font = d.fonts[0];
-      if (!font) throw new ActionError("This preset has no fonts");
-      const fontSize = Math.max(12, Math.round(H / 14));
-      d.layers.push({
-        ...base,
-        type: "text",
-        box: roundBox({ x: W * 0.1, y: H * 0.4, width: W * 0.8, height: fontSize * 2.6 }),
-        style: {
-          fontFamily: font.family, fontWeight: font.weight, fontSize, minFontSize: defaultMinFontSize(fontSize), color: "#111111",
-          textAlign: "left", verticalAlign: "top", lineHeight: 1.2, letterSpacing: 0,
-        },
-      });
-    } else {
-      d.layers.push({
-        ...base,
-        type: "image",
-        box: roundBox({ x: W * 0.25, y: H * 0.25, width: W * 0.5, height: H * 0.5 }),
-        style: { objectFit: "contain", objectPosition: { x: 0.5, y: 0.5 }, trim: false },
-      });
+    if (def.accepts) {
+      const key = uniqueKey(d, name);
+      d.inputs.push({ key, type: def.accepts, name, required: false });
+      layer.content = { type: "input", key };
     }
+    d.layers.push(layer as Layer);
   });
   return { preset, layerId };
 }
@@ -165,10 +150,12 @@ export function duplicateLayer(p: Preset, id: string, newLayerId = newId("layer"
 export const setLayerContent = (p: Preset, id: string, content: Content) =>
   produce(p, (d) => {
     const l = findLayer(d, id);
+    const accepts = layerTypeOf(l.type).accepts;
+    if (accepts === null || !("content" in l)) throw new ActionError(`A ${l.type} layer shows no content`);
     if (content.type === "input") {
       const input = d.inputs.find((i) => i.key === content.key);
       if (!input) throw new ActionError(`No input "${content.key}"`);
-      if (input.type !== l.type) throw new ActionError(`A ${l.type} layer can't show the ${input.type} input "${input.name}"`);
+      if (input.type !== accepts) throw new ActionError(`A ${l.type} layer can't show the ${input.type} input "${input.name}"`);
     }
     l.content = content;
   });
@@ -189,7 +176,7 @@ export const updateInput = (p: Preset, key: string, patch: Partial<Pick<PresetIn
 
 export const removeInput = (p: Preset, key: string) =>
   produce(p, (d) => {
-    const users = d.layers.filter((l) => l.content.type === "input" && l.content.key === key);
+    const users = d.layers.filter((l) => { const c = contentOf(l); return c?.type === "input" && c.key === key; });
     if (users.length > 0) throw new ActionError(`"${key}" is shown by ${users.map((l) => l.name).join(", ")} — change or remove those layers first`);
     d.inputs = d.inputs.filter((i) => i.key !== key);
   });

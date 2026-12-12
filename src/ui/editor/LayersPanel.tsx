@@ -1,12 +1,14 @@
 // Left panel: the preset's inputs (its blanks) and its layers (top of list = front).
-import { ArrowDown, ArrowUp, Copy, Eye, EyeOff, Image as ImageLucide, Plus, Trash2, Type } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, Eye, EyeOff, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import * as A from "../../core/actions/presetActions";
-import type { Preset } from "../../core/schema/preset";
+import { contentOf } from "../../core/schema/common";
+import type { Layer, Preset } from "../../core/schema/preset";
 import { useApp } from "../../state/app";
 import { useSession } from "../../state/session";
 import { Section } from "../kit/fields";
+import { inputTypeUi } from "../inputTypeUi";
 import { layerUi } from "../layerUi";
 
 export function LayersPanel({ presetId, preset }: { presetId: string; preset: Preset }) {
@@ -15,7 +17,7 @@ export function LayersPanel({ presetId, preset }: { presetId: string; preset: Pr
   const sev = new Map<string, "error" | "warning">();
   for (const i of rendered?.issues ?? []) if (i.layerId && sev.get(i.layerId) !== "error") sev.set(i.layerId, i.severity);
 
-  const add = (type: "text" | "image") => {
+  const add = (type: Layer["type"]) => {
     let id: string | null = null;
     apply(presetId, (p) => {
       const r = A.addLayer(p, type);
@@ -32,14 +34,15 @@ export function LayersPanel({ presetId, preset }: { presetId: string; preset: Pr
         title="Layers"
         right={
           <div className="flex gap-1">
-            <Button size="xs" variant="outline" onClick={() => add("text")} title="Add a text layer (and its input)">
-              <Plus className="size-3" />
-              <Type className="size-3" />
-            </Button>
-            <Button size="xs" variant="outline" onClick={() => add("image")} title="Add an image layer (and its input)">
-              <Plus className="size-3" />
-              <ImageLucide className="size-3" />
-            </Button>
+            {(Object.keys(layerUi) as Layer["type"][]).map((type) => {
+              const { icon: Icon, label } = layerUi[type];
+              return (
+                <Button key={type} size="xs" variant="outline" onClick={() => add(type)} title={`Add a ${label.toLowerCase()} layer`}>
+                  <Plus className="size-3" />
+                  <Icon className="size-3" />
+                </Button>
+              );
+            })}
           </div>
         }
       >
@@ -102,13 +105,13 @@ export function LayersPanel({ presetId, preset }: { presetId: string; preset: Pr
 
 function InputsSection({ presetId, preset }: { presetId: string; preset: Preset }) {
   const apply = useApp((s) => s.apply);
-  const used = new Set(preset.layers.flatMap((l) => (l.content.type === "input" ? [l.content.key] : [])));
+  const used = new Set(preset.layers.flatMap((l) => { const c = contentOf(l); return c?.type === "input" ? [c.key] : []; }));
   return (
     <Section title="Inputs">
       <ul className="space-y-0.5">
         {preset.inputs.map((i) => (
           <li key={i.key} className="group flex items-center gap-1.5 rounded px-1.5 py-1 hover:bg-muted">
-            {i.type === "text" ? <Type className="size-3.5 text-muted-foreground" /> : <ImageLucide className="size-3.5 text-muted-foreground" />}
+            {(() => { const Icon = inputTypeUi[i.type].icon; return <Icon className="size-3.5 text-muted-foreground" />; })()}
             <span className="flex-1 truncate text-xs">
               {i.name} <code className="text-[10px] text-muted-foreground">{i.key}</code>
             </span>

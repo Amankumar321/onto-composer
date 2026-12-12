@@ -1,7 +1,7 @@
 // Main-thread side of the render worker. One request in flight at a time:
 // the preview always jumps the queue and the newest preview replaces any waiting one (latest wins);
 // batch renders run in order behind it.
-import { isAssetValue, type AssetRef, type Value } from "../core/schema/common";
+import { contentOf, isAssetValue, type AssetRef, type Value } from "../core/schema/common";
 import type { InputSet, Preset } from "../core/schema/preset";
 import type { FromWorker, Rendered, ToWorker } from "./protocol";
 
@@ -76,7 +76,7 @@ export class RenderClient {
     const refs = new Set<AssetRef>(preset.fonts.map((f) => f.asset));
     const addValue = (v: Value | undefined) => v && isAssetValue(v) && refs.add(v.asset);
     Object.values(set.values).forEach(addValue);
-    preset.layers.forEach((l) => l.content.type === "fixed" && addValue(l.content.value));
+    preset.layers.forEach((l) => { const c = contentOf(l); if (c?.type === "fixed") addValue(c.value); });
     const files: { ref: AssetRef; bytes: Uint8Array }[] = [];
     for (const ref of refs) {
       if (this.sent.has(ref)) continue;

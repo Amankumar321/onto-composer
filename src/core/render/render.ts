@@ -5,7 +5,7 @@ import type { CanvasKit, Image as SkImage, Typeface, TypefaceFontProvider } from
 import { inputTypes } from "../registry/inputTypes";
 import type { BasePlan, LayoutCtx, PaintCtx } from "../registry/layerType";
 import { layerTypeOf } from "../registry/layerTypes";
-import type { AssetRef, BlendMode, Value } from "../schema/common";
+import { contentOf, type AssetRef, type BlendMode, type Value } from "../schema/common";
 import type { InputSet, Layer, Preset } from "../schema/preset";
 import { issue, type Issue } from "./issues";
 import { hexToRgb, skiaTextMeasurer } from "./textMeasurer";
@@ -123,8 +123,8 @@ export class Renderer {
       return { layer, value: null, status: "failed" };
     }
 
-    if (def.accepts === null) return { layer, value: null, status: "drawn" };
-    const content = layer.content;
+    const content = contentOf(layer);
+    if (def.accepts === null || !content) return { layer, value: null, status: "drawn" };
 
     if (content.type === "fixed") {
       if (!inputTypes[def.accepts].accepts(content.value)) {
@@ -254,7 +254,8 @@ export class Renderer {
 }
 
 function inputKeyOf(layer: Layer): string | undefined {
-  return layer.content.type === "input" ? layer.content.key : undefined;
+  const c = contentOf(layer);
+  return c?.type === "input" ? c.key : undefined;
 }
 function short(ref: AssetRef) {
   return ref.slice(0, 15) + "…";

@@ -5,7 +5,8 @@ import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
 import * as A from "../../core/actions/presetActions";
-import { BLEND_MODES, type Box } from "../../core/schema/common";
+import { layerTypeOf } from "../../core/registry/layerTypes";
+import { BLEND_MODES, contentOf, type Box } from "../../core/schema/common";
 import type { Layer, Preset } from "../../core/schema/preset";
 import { useApp } from "../../state/app";
 import { useSession, type Draft } from "../../state/session";
@@ -63,7 +64,7 @@ export function Inspector({ presetId, preset, draft, commit, cancel }: Props) {
         <Field label="Name">
           <NameInput value={layer.name} onCommit={(name) => commit({ props: { name } })} />
         </Field>
-        <ShowsField presetId={presetId} preset={preset} layer={layer} />
+        {layerTypeOf(layer.type).accepts !== null && <ShowsField presetId={presetId} preset={preset} layer={layer} />}
         <Field label="Box">
           <div className="grid grid-cols-2 gap-1.5">
             {box("x")}
@@ -109,8 +110,8 @@ export function Inspector({ presetId, preset, draft, commit, cancel }: Props) {
         layer={layer}
         preset={preset}
         plan={plan}
-        onLive={(patch: object) => draft(layer.type === "text" ? { text: patch } : { image: patch })}
-        onCommit={(patch: object) => commit(layer.type === "text" ? { text: patch } : { image: patch })}
+        onLive={(patch: Record<string, unknown>) => draft({ style: patch })}
+        onCommit={(patch: Record<string, unknown>) => commit({ style: patch })}
         onCancel={cancel}
       />
     </div>
@@ -138,11 +139,15 @@ function NameInput({ value, onCommit }: { value: string; onCommit(v: string): vo
 /** Which content the layer shows: one of the preset's inputs (of its type), or a fixed value. */
 function ShowsField({ presetId, preset, layer }: { presetId: string; preset: Preset; layer: Layer }) {
   const apply = useApp((s) => s.apply);
-  const matching = preset.inputs.filter((i) => i.type === layer.type);
-  const current = layer.content.type === "input" ? `input:${layer.content.key}` : "fixed";
+  const accepts = layerTypeOf(layer.type).accepts;
+  const content = contentOf(layer);
+  if (!accepts || !content) return null;
+  const matching = preset.inputs.filter((i) => i.type === accepts);
+  const current = content.type === "input" ? `input:${content.key}` : "fixed";
   const options = [
     ...matching.map((i) => ({ value: `input:${i.key}`, label: `${i.name} (${i.key})` })),
-    ...(layer.type === "text" ? [{ value: "fixed", label: "Fixed text" }] : layer.content.type === "fixed" ? [{ value: "fixed", label: "Fixed image" }] : []),
+    // Fixed text can be typed here; a fixed image can only be kept (it is set when the preset is made).
+    ...(accepts === "text" ? [{ value: "fixed", label: "Fixed text" }] : content.type === "fixed" ? [{ value: "fixed", label: "Fixed image" }] : []),
   ];
   return (
     <>
@@ -153,14 +158,14 @@ function ShowsField({ presetId, preset, layer }: { presetId: string; preset: Pre
           options={options}
           onChange={(v) =>
             apply(presetId, (p) =>
-              A.setLayerContent(p, layer.id, v === "fixed" ? { type: "fixed", value: layer.type === "text" ? layer.name : "" } : { type: "input", key: v.slice(6) }),
+              A.setLayerContent(p, layer.id, v === "fixed" ? (content.type === "fixed" ? content : { type: "fixed", value: layer.name }) : { type: "input", key: v.slice(6) }),
             )
           }
         />
       </Field>
-      {layer.content.type === "fixed" && typeof layer.content.value === "string" && (
+      {content.type === "fixed" && typeof content.value === "string" && (
         <Field label="Text">
-          <NameInput value={layer.content.value} onCommit={(value) => apply(presetId, (p) => A.setLayerContent(p, layer.id, { type: "fixed", value }))} />
+          <NameInput value={content.value} onCommit={(value) => apply(presetId, (p) => A.setLayerContent(p, layer.id, { type: "fixed", value }))} />
         </Field>
       )}
     </>

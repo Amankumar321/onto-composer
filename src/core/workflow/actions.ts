@@ -1,6 +1,6 @@
 // Named pure actions on the workflow, like the preset actions: (workflow, args) → new workflow, or ActionError.
 import { produce } from "immer";
-import { ActionError } from "../actions/presetActions";
+import { ActionError } from "../actions/actionError";
 import type { InputType, Value } from "../schema/common";
 import type { Preset } from "../schema/preset";
 import type { Workflow } from "../schema/workflow";

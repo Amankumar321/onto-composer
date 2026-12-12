@@ -3,8 +3,6 @@ import { create } from "zustand";
 import * as A from "../core/actions/presetActions";
 import type { Box } from "../core/schema/common";
 import type { Preset } from "../core/schema/preset";
-import type { ImageStyle } from "../layers/image/schema";
-import type { TextStyle } from "../layers/text/schema";
 import type { Rendered } from "../worker/protocol";
 
 /** A not-yet-committed change to one layer. The preview renders preset + draft; release/blur commits one action. */
@@ -12,8 +10,8 @@ export interface Draft {
   layerId: string;
   box?: Box;
   props?: A.LayerProps;
-  text?: Partial<TextStyle>;
-  image?: Partial<ImageStyle>;
+  /** A style patch for the layer's own type (text, image, …). */
+  style?: Record<string, unknown>;
 }
 
 export type Zoom = "fit" | "100";
@@ -55,8 +53,7 @@ export function withDraft(p: Preset, d: Draft | null): Preset {
     let next = p;
     if (d.box) next = A.setLayerBox(next, d.layerId, d.box);
     if (d.props) next = A.setLayerProps(next, d.layerId, d.props);
-    if (d.text) next = A.setTextStyle(next, d.layerId, d.text);
-    if (d.image) next = A.setImageStyle(next, d.layerId, d.image);
+    if (d.style) next = A.setLayerStyle(next, d.layerId, d.style);
     return next;
   } catch {
     return p; // an invalid half-typed value just doesn't preview
@@ -68,7 +65,6 @@ export function commitDraft(p: Preset, d: Draft): Preset {
   let next = p;
   if (d.box) next = A.setLayerBox(next, d.layerId, d.box);
   if (d.props) next = A.setLayerProps(next, d.layerId, d.props);
-  if (d.text) next = A.setTextStyle(next, d.layerId, d.text);
-  if (d.image) next = A.setImageStyle(next, d.layerId, d.image);
+  if (d.style) next = A.setLayerStyle(next, d.layerId, d.style);
   return next;
 }

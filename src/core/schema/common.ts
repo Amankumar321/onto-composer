@@ -55,6 +55,12 @@ export const layerBaseShape = {
   blendMode: BlendMode,
 };
 
+/** A layer's content, or null for layer types that show no input (content is optional on purpose:
+ *  code outside a layer's own folder reads it only through here, so e.g. a rect layer needs no changes). */
+export function contentOf(layer: object): Content | null {
+  return "content" in layer ? (layer.content as Content) : null;
+}
+
 export function isAssetValue(v: Value): v is { asset: AssetRef } {
   return typeof v === "object" && v !== null && "asset" in v;
 }

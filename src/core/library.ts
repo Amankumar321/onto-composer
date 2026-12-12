@@ -1,6 +1,6 @@
 // Preset library rules (pure). The store calls these; the UI never edits the library directly.
-import { ActionError } from "./actions/presetActions";
-import { isAssetValue, type AssetRef } from "./schema/common";
+import { ActionError } from "./actions/actionError";
+import { contentOf, isAssetValue, type AssetRef } from "./schema/common";
 import type { Preset } from "./schema/preset";
 import type { Workflow } from "./schema/workflow";
 
@@ -12,7 +12,10 @@ export const copyPreset = (p: Preset, id: string, name: string): Preset => ({ ..
 /** Every file a preset needs on its own (fonts, fixed images, image placeholders). */
 export function presetAssets(p: Preset): AssetRef[] {
   const refs = new Set<AssetRef>(p.fonts.map((f) => f.asset));
-  for (const l of p.layers) if (l.content.type === "fixed" && isAssetValue(l.content.value)) refs.add(l.content.value.asset);
+  for (const l of p.layers) {
+    const c = contentOf(l);
+    if (c?.type === "fixed" && isAssetValue(c.value)) refs.add(c.value.asset);
+  }
   for (const i of p.inputs) if (i.placeholder !== undefined && isAssetValue(i.placeholder)) refs.add(i.placeholder.asset);
   return [...refs];
 }

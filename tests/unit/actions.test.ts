@@ -53,6 +53,13 @@ describe("preset actions", () => {
     valid(preset);
   });
 
+  it("setLayerStyle works for any type and refuses a style its schema rejects", () => {
+    const p = A.setLayerStyle(p0, "layer_product", { objectFit: "cover" });
+    expect(p.layers.find((l) => l.id === "layer_product")!.style).toMatchObject({ objectFit: "cover" });
+    expect(() => A.setLayerStyle(p0, "layer_product", { objectFit: "stretch" })).toThrow(/Invalid image style/);
+    expect(() => A.setLayerStyle(p0, "layer_title", { color: "red" })).toThrow(/Invalid text style/);
+  });
+
   it("setTextStyle keeps the font pair valid and min ≤ size", () => {
     const p = A.setTextStyle(p0, "layer_title", { fontFamily: "Inter" }); // Fraunces 700 → Inter 700
     const t = p.layers.find((l) => l.id === "layer_title")!;
