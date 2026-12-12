@@ -8,6 +8,8 @@ export interface TextMeasure {
   lineCount: number;
   /** Width of the widest unbreakable word. */
   longestWord: number;
+  /** True if the engine had to split a word across lines (it was too wide for the box). */
+  brokeWord: boolean;
 }
 
 export interface TextMeasurer {
@@ -63,12 +65,23 @@ export function skiaTextMeasurer(ck: CanvasKit, fonts: TypefaceFontProvider): Te
     measure(text, style, fontSize, width) {
       const para = buildParagraph(ck, fonts, text, style, fontSize, width);
       try {
-        return { height: para.getHeight(), lineCount: para.getLineMetrics().length, longestWord: para.getMinIntrinsicWidth() };
+        const lines = para.getLineMetrics();
+        return { height: para.getHeight(), lineCount: lines.length, longestWord: para.getMinIntrinsicWidth(), brokeWord: splitsWord(text, lines) };
       } finally {
         para.delete();
       }
     },
   };
+}
+
+/** A soft line break is fine only between words: after whitespace or a hyphen. Anything else split a word. */
+export function splitsWord(text: string, lines: readonly { startIndex: number; isHardBreak: boolean }[]): boolean {
+  for (let i = 1; i < lines.length; i++) {
+    if (lines[i - 1]!.isHardBreak) continue;
+    const before = text[lines[i]!.startIndex - 1] ?? "";
+    if (!/[\s\-\u2010\u2013\u2014]/.test(before)) return true;
+  }
+  return false;
 }
 
 export function hexToRgb(hex: string): [number, number, number] {

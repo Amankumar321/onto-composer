@@ -47,7 +47,7 @@ export const textLayerType: LayerTypeDef<TextLayer, TextPlan> = {
     do {
       fontSize--;
       m = ctx.measurer.measure(text, style, fontSize, box.width);
-      fits = m.longestWord <= box.width && m.height <= box.height;
+      fits = !m.brokeWord && m.longestWord <= box.width && m.height <= box.height;
     } while (!fits && fontSize > style.minFontSize);
     if (!fits) {
       issues.push({

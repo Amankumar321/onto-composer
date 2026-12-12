@@ -54,6 +54,20 @@ describe("text fit", () => {
     expect(p.fontSize).toBeLessThan(56);
   });
 
+  it("never splits a word across lines: shrinks until the word fits (regression)", async () => {
+    // At 56px "Supercalifragilistic" is wider than the 240px box; Skia would split it.
+    const r = await render(inputSet("split", { product: { asset: fx.assets.tall }, title: "Wooden Supercalifragilistic" }));
+    const p = planOf<TextPlan>(r, "layer_title");
+    expect(p.overflow).toBe(true); // 20 letters can't fit 240px even at 34px → error, not a silent split
+  });
+
+  it("wraps accented / multi-byte text without false 'split word' reports", async () => {
+    const r = await render(inputSet("accents", { product: { asset: fx.assets.tall }, title: "Crème brûlée façade" }));
+    const p = planOf<TextPlan>(r, "layer_title");
+    expect(p.overflow).toBe(false);
+    expect(p.lineCount).toBeGreaterThan(1);
+  });
+
   it("cleans text: NFC, line endings, outer whitespace", async () => {
     const r = await render(inputSet("clean", { product: { asset: fx.assets.tall }, title: "  Café\r\nNew  " }));
     expect(planOf<TextPlan>(r, "layer_title").text).toBe("Café\nNew");
