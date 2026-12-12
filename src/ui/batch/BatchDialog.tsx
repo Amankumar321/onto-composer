@@ -197,10 +197,12 @@ function Results({ phase, onCancel, onAgain }: { phase: Extract<Phase, { kind: "
       </div>
       {vSum && (
         <p className={cn("rounded px-3 py-2", vSum.sameAsFirst === vSum.rows && vSum.matchesGolden === vSum.goldenChecked ? "bg-emerald-50 text-emerald-900" : "bg-red-50 text-red-800")}>
-          <b>Verify:</b> {vSum.sameAsFirst}/{vSum.rows} rows have identical pixels to the first run
-          {verify!.goldensApply
-            ? ` · ${vSum.matchesGolden}/${vSum.goldenChecked} equal to the golden hashes rendered by Node in CI (Linux).`
-            : " · Node goldens not checked: they exist only for the unedited demo design on the demo CSV (use “Reset to demo” on the canvas to compare)."}
+          <b>Verify:</b> rendered again, {vSum.sameAsFirst}/{vSum.rows} rows are pixel-identical to the first run.
+          {verify!.goldensApply ? (
+            ` ${vSum.matchesGolden}/${vSum.goldenChecked} also match the reference hashes from the automated tests (rendered in Node on Linux).`
+          ) : (
+            <span className="opacity-70"> (The extra check against the automated tests' reference hashes covers only the built-in demo design with the demo CSV.)</span>
+          )}
         </p>
       )}
       {phase.unused.length > 0 && <p className="text-amber-800">Ignored columns (no input with that name): {phase.unused.join(", ")}</p>}
@@ -224,7 +226,7 @@ function Results({ phase, onCancel, onAgain }: { phase: Extract<Phase, { kind: "
                   const good = v.sameAsFirst && v.matchesGolden !== false;
                   return (
                     <span className={cn("text-[10px]", good ? "text-emerald-700" : "text-red-700")} title={`again: ${v.again}`}>
-                      {good ? "✓" : "✗"} {v.matchesGolden === null ? "same" : "same + golden"}
+                      {good ? "✓" : "✗"} {v.matchesGolden === null ? "same" : "same + reference"}
                     </span>
                   );
                 })()}
