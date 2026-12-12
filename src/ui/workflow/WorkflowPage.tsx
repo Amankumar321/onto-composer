@@ -105,6 +105,15 @@ export function WorkflowPage() {
             </Button>
           );
         })}
+        <span className="ml-auto text-muted-foreground">Saved in this browser</span>
+        <Button
+          size="sm"
+          variant="ghost"
+          title="Throw away your presets and workflow and start again from the demo"
+          onClick={() => window.confirm("Reset presets and workflow to the demo? Your changes will be lost.") && useApp.getState().resetToDemo()}
+        >
+          Reset to demo
+        </Button>
       </header>
       <ReactFlow
         nodes={nodes}

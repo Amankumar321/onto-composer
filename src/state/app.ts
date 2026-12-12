@@ -7,7 +7,8 @@ import type { InputSet, Preset } from "../core/schema/preset";
 import type { Workflow } from "../core/schema/workflow";
 import { demoWorkflow } from "../demo/demoWorkflow";
 import { demoPreset } from "../demo/demoPreset";
-import { loadDemoAssets } from "../storage/assets";
+import { loadDemoAssets, loadSavedAssets } from "../storage/assets";
+import { clearLibrary, loadLibrary, saveLibrary } from "../storage/library";
 
 interface AppState {
   status: "loading" | "ready" | "error";
@@ -19,12 +20,16 @@ interface AppState {
   workflow: Workflow | null;
   toast: { message: string; at: number } | null;
   init(): Promise<void>;
+  /** Throws away saved presets and workflow and starts again from the demo (user files stay). */
+  resetToDemo(): void;
   /** Runs one named action on a preset. Rule violations become a toast, never a crash. */
   apply(presetId: string, action: (p: Preset) => Preset): boolean;
   /** Same as apply, for the workflow. */
   applyWorkflow(action: (w: Workflow) => Workflow): boolean;
   showToast(message: string): void;
 }
+
+let demo: (() => Pick<AppState, "presets" | "workflow">) | undefined;
 
 export const useApp = create<AppState>()((set, get) => ({
   status: "loading",
@@ -37,16 +42,33 @@ export const useApp = create<AppState>()((set, get) => ({
   async init() {
     if (get().status === "ready") return;
     try {
-      const { manifest, files, csv } = await loadDemoAssets();
+      const [{ manifest, files, csv }] = await Promise.all([loadDemoAssets(), loadSavedAssets()]);
       const preset = demoPreset(manifest);
       const parsed = fromCsv(csv, preset, files);
       const inputSets = parsed.ok ? parsed.rows.map((r) => r.set) : [];
-      // Seed the canvas from a real row so the first output differs from the placeholders.
-      const seedRow = inputSets.find((r) => r.name === "bottle") ?? inputSets[0] ?? { id: "empty", name: "empty", values: {} };
-      set({ status: "ready", presets: { [preset.id]: preset }, inputSets, files, workflow: demoWorkflow(preset, seedRow) });
+      const seed = () => {
+        // Seed the canvas from a real row so the first output differs from the placeholders.
+        const row = inputSets.find((r) => r.name === "bottle") ?? inputSets[0] ?? { id: "empty", name: "empty", values: {} };
+        return { presets: { [preset.id]: preset }, workflow: demoWorkflow(preset, row) };
+      };
+      demo = seed;
+      const saved = loadLibrary();
+      const lib = saved && Object.keys(saved.library.presets).length > 0 && saved.library.workflow ? saved.library : seed();
+      set({ status: "ready", inputSets, files, ...lib });
+      if (saved?.problems.length) get().showToast(`Some saved work couldn't be loaded: ${saved.problems[0]}`);
+      // Autosave: every committed change (drafts live in the session store and are never saved).
+      useApp.subscribe((s, prev) => {
+        if (s.presets !== prev.presets || s.workflow !== prev.workflow) saveLibrary({ presets: s.presets, workflow: s.workflow }, get().showToast);
+      });
     } catch (e) {
       set({ status: "error", error: e instanceof Error ? e.message : String(e) });
     }
+  },
+
+  resetToDemo() {
+    if (!demo) return;
+    clearLibrary();
+    set(demo());
   },
 
   apply(presetId, action) {

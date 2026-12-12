@@ -46,7 +46,7 @@ function ImageValue({ value, onChange }: ValueEditorProps) {
 
   const pick = async (file: File | undefined) => {
     if (!file) return;
-    const asset = await addAsset(new Uint8Array(await file.arrayBuffer()), file.name);
+    const asset = await addAsset(new Uint8Array(await file.arrayBuffer()), file.name, { save: true });
     onChange({ asset });
   };
 
