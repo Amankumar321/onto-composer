@@ -34,7 +34,7 @@ pnpm test         # unit + golden pixel tests (real CanvasKit in Node)
 pnpm typecheck
 pnpm build && pnpm preview
 ```
-Golden tests hash the RGBA pixels of edge cases and the demo rows; CI runs them on Linux and macOS. After an intended pixel change, run `UPDATE_GOLDENS=1 pnpm test` (add `GOLDEN_PNG_DIR=/some/dir` to look at the images first).
+Golden tests hash the RGBA pixels of edge cases and the demo rows; CI runs them on Linux; they also pass on macOS. After an intended pixel change, run `UPDATE_GOLDENS=1 pnpm test` (add `GOLDEN_PNG_DIR=/some/dir` to look at the images first).
 
 ```
 src/core/      pure TypeScript: schemas, render pipeline, registries, actions, CSV, batch
