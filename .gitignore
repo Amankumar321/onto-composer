@@ -1,0 +1,6 @@
+PLAN.md
+.claude/
+node_modules/
+dist/
+.DS_Store
+.vercel
