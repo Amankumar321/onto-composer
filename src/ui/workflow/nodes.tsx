@@ -1,7 +1,7 @@
 // The three node views. Each reads the workflow and presets from the store by node id;
 // React Flow only knows ids and positions (adapter in WorkflowPage).
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { AlertTriangle, CheckCircle2, Download, ExternalLink, Plus, Trash2, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Download, Layers, ExternalLink, Plus, Trash2, XCircle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { canShip } from "../../core/render/issues";
 import type { Preset } from "../../core/schema/preset";
@@ -13,6 +13,7 @@ import { useSession } from "../../state/session";
 import { renderClient } from "../../worker/instance";
 import type { Rendered } from "../../worker/protocol";
 import { IssueList } from "../editor/IssueList";
+import { BatchDialog } from "../batch/BatchDialog";
 import { exportPng, pngName } from "../exportPng";
 import { inputTypeUi } from "../inputTypeUi";
 import { Button } from "@/components/ui/button";
@@ -209,6 +210,7 @@ export function OutputNodeView({ id }: NodeProps) {
     c.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(rendered.pixels), rendered.width, rendered.height), 0, 0);
   }, [rendered]);
 
+  const [batchOpen, setBatchOpen] = useState(false);
   const issues = rendered?.issues ?? [];
   const ok = rendered && canShip(rendered);
   return (
@@ -223,6 +225,7 @@ export function OutputNodeView({ id }: NodeProps) {
             {!rendered && <div className="grid aspect-square place-items-center text-muted-foreground">Rendering…</div>}
           </div>
           {error && <p className="mt-1.5 text-red-600">{error}</p>}
+          <BatchDialog preset={source.preset} open={batchOpen} onOpenChange={setBatchOpen} />
           {rendered && (
             <div className="mt-1.5 space-y-1.5">
               <div className="flex items-center gap-1">
@@ -241,9 +244,12 @@ export function OutputNodeView({ id }: NodeProps) {
                 <p className="text-[10px] text-muted-foreground">
                   {rendered.width}×{rendered.height} · {Math.round(rendered.ms)} ms
                 </p>
+                <Button size="xs" variant="outline" className="nodrag ml-auto" onClick={() => setBatchOpen(true)} title="Render this preset for every row of a CSV">
+                  <Layers className="size-3" /> Run batch…
+                </Button>
                 <Button
                   size="xs"
-                  className="nodrag ml-auto"
+                  className="nodrag"
                   disabled={!ok || !fresh}
                   title={!fresh ? "Rendering…" : ok ? "Download exactly these pixels" : "Fix the errors first"}
                   onClick={() => source && void exportPng(rendered, pngName(source.preset.name, "workflow"))}

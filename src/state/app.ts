@@ -18,6 +18,8 @@ interface AppState {
   /** Sample input sets to preview with (the demo CSV rows). */
   inputSets: InputSet[];
   files: PickedFile[];
+  /** The demo CSV text (batch "Use the demo CSV"). */
+  demoCsv: string;
   workflow: Workflow | null;
   toast: { message: string; at: number } | null;
   init(): Promise<void>;
@@ -40,6 +42,7 @@ export const useApp = create<AppState>()((set, get) => ({
   presets: {},
   inputSets: [],
   files: [],
+  demoCsv: "",
   workflow: null,
   toast: null,
 
@@ -58,7 +61,7 @@ export const useApp = create<AppState>()((set, get) => ({
       demo = seed;
       const saved = loadLibrary();
       const lib = saved && Object.keys(saved.library.presets).length > 0 && saved.library.workflow ? saved.library : seed();
-      set({ status: "ready", inputSets, files, ...lib });
+      set({ status: "ready", inputSets, files, demoCsv: csv, ...lib });
       if (saved?.problems.length) get().showToast(`Some saved work couldn't be loaded: ${saved.problems[0]}`);
       // Autosave: every committed change (drafts live in the session store and are never saved).
       useApp.subscribe((s, prev) => {
