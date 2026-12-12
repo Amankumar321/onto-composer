@@ -19,7 +19,7 @@ Try it: edit the Title node, click **Edit ↗** to open the layout editor, then 
 
 ## 2. Limits
 - Title and tagline shrink separately: a long title doesn't push the tagline down.
-- In the overflow error state, text is clipped at the minimum size, and a very long word may break. This is never exported.
+- In the overflow error state, text is shown at the minimum size and clipped at the box: you see what doesn't fit, but it can't be exported.
 - Only the bundled fonts. One format per preset (no 1:1 → 9:16). Cut for time: undo/redo, snapping, trim, rotation, column mapping for CSVs.
 - An imported preset needs its image files in that browser. Desktop only.
 - Determinism can break with another Skia or renderer version (stamped in `report.json`), on browsers or CPUs I didn't test, or on huge artboards. The Fit zoom is the browser scaling the exact buffer: display only.
