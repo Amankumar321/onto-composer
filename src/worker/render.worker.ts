@@ -1,38 +1,51 @@
 /// <reference lib="webworker" />
-// Step 0: the one render worker. Loads CanvasKit once, renders the spike scene, returns pixels + hash.
+// The one render worker: loads CanvasKit once, keeps decode caches, renders one request at a time.
 import CanvasKitInit from "canvaskit-wasm";
 import wasmUrl from "canvaskit-wasm/bin/canvaskit.wasm?url";
-import { renderSpike, sha256Hex, SPIKE_SIZE } from "../core/render/spike";
+import { encodePng } from "../core/render/png";
+import { Renderer, type AssetStore } from "../core/render/render";
+import { sha256Hex } from "../core/hash";
+import type { AssetRef } from "../core/schema/common";
+import type { FromWorker, ToWorker } from "./protocol";
 
-export type WorkerRequest = { type: "spike" };
-export type WorkerResponse =
-  | { type: "spike"; pixels: Uint8Array; width: number; height: number; hash: string; missingGlyphs: boolean; ms: number }
-  | { type: "error"; message: string };
+const files = new Map<AssetRef, Uint8Array>();
+const store: AssetStore = { get: async (ref) => files.get(ref) };
+const ready = CanvasKitInit({ locateFile: () => wasmUrl }).then((ck) => ({ ck, renderer: new Renderer(ck, store) }));
 
-const ckReady = CanvasKitInit({ locateFile: () => wasmUrl });
-const fontReady = fetch(`${import.meta.env.BASE_URL}demo/fonts/Inter_400Regular.ttf`).then(async (r) => {
-  if (!r.ok) throw new Error(`font fetch failed: ${r.status}`);
-  return new Uint8Array(await r.arrayBuffer());
-});
+const post = (msg: FromWorker, transfer: Transferable[] = []) => self.postMessage(msg, transfer);
 
-self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
+self.onmessage = async (e: MessageEvent<ToWorker>) => {
+  const msg = e.data;
+  if (msg.type === "assets") {
+    for (const f of msg.files) files.set(f.ref, f.bytes);
+    return;
+  }
+  const { ck, renderer } = await ready;
   try {
-    if (e.data.type !== "spike") return;
-    const [ck, font] = await Promise.all([ckReady, fontReady]);
-    const t0 = performance.now();
-    const r = renderSpike(ck, font);
-    const hash = await sha256Hex(r.pixels);
-    const msg: WorkerResponse = {
-      type: "spike",
-      pixels: r.pixels,
-      ...SPIKE_SIZE,
-      hash,
-      missingGlyphs: r.missingGlyphs,
-      ms: Math.round(performance.now() - t0),
-    };
-    self.postMessage(msg, [r.pixels.buffer]);
+    if (msg.type === "render") {
+      const t0 = performance.now();
+      const r = await renderer.render(msg.preset, msg.inputSet);
+      const hash = await sha256Hex(r.image.pixels);
+      post(
+        {
+          type: "rendered",
+          id: msg.id,
+          width: r.image.width,
+          height: r.image.height,
+          pixels: r.image.pixels,
+          hash,
+          plan: r.plan,
+          issues: r.issues,
+          engine: r.engine,
+          ms: Math.round(performance.now() - t0),
+        },
+        [r.image.pixels.buffer],
+      );
+    } else {
+      const png = encodePng(ck, { width: msg.width, height: msg.height, pixels: msg.pixels });
+      post({ type: "encoded", id: msg.id, png }, [png.buffer]);
+    }
   } catch (err) {
-    const msg: WorkerResponse = { type: "error", message: err instanceof Error ? err.message : String(err) };
-    self.postMessage(msg);
+    post({ type: "failed", id: msg.id, message: err instanceof Error ? err.message : String(err) });
   }
 };
