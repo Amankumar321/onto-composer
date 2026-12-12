@@ -2,6 +2,7 @@
 // Migrations fill new fields with the value that keeps the OLD look. A file newer than the app is refused.
 import type { z } from "zod";
 import { Preset, SCHEMA_VERSION } from "./preset";
+import { Workflow, WORKFLOW_SCHEMA_VERSION } from "./workflow";
 
 type Migration = (doc: Record<string, unknown>) => Record<string, unknown>;
 
@@ -12,6 +13,12 @@ export type LoadResult<T> = { ok: true; value: T; migratedFrom?: number } | { ok
 
 export function loadPreset(input: unknown): LoadResult<Preset> {
   return loadVersioned(input, SCHEMA_VERSION, presetMigrations, Preset, "preset");
+}
+
+export const workflowMigrations: Record<number, Migration> = {};
+
+export function loadWorkflow(input: unknown): LoadResult<Workflow> {
+  return loadVersioned(input, WORKFLOW_SCHEMA_VERSION, workflowMigrations, Workflow, "workflow");
 }
 
 export function loadVersioned<S extends z.ZodType>(
