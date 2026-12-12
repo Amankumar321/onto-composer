@@ -125,7 +125,7 @@ export function EditorPage({ presetId }: { presetId: string }) {
   const setOptions = [
     { value: PLACEHOLDER_SET_ID, label: "Placeholders" },
     ...(workflowSet ? [{ value: workflowSet.id, label: "Workflow inputs" }] : []),
-    ...rows.map((s) => ({ value: s.id, label: `Row: ${s.name}` })),
+    ...rows.map((s) => ({ value: s.id, label: s.name, group: "Demo CSV (one product per row)" })),
   ];
 
   return (

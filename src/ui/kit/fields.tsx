@@ -124,10 +124,23 @@ export function NativeSelect<T extends string>({
   ariaLabel,
 }: {
   value: T;
-  options: readonly { value: T; label: string }[];
+  /** `group` puts options under a heading (an <optgroup>); options of one group must be next to each other. */
+  options: readonly { value: T; label: string; group?: string }[];
   onChange: (v: T) => void;
   ariaLabel?: string;
 }) {
+  const option = (o: { value: T; label: string }) => (
+    <option key={o.value} value={o.value}>
+      {o.label}
+    </option>
+  );
+  const parts: (typeof options[number] | { group: string; items: typeof options[number][] })[] = [];
+  for (const o of options) {
+    const last = parts.at(-1);
+    if (!o.group) parts.push(o);
+    else if (last && "items" in last && last.group === o.group) last.items.push(o);
+    else parts.push({ group: o.group, items: [o] });
+  }
   return (
     <select
       aria-label={ariaLabel}
@@ -135,11 +148,15 @@ export function NativeSelect<T extends string>({
       value={value}
       onChange={(e) => onChange(e.target.value as T)}
     >
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
-      ))}
+      {parts.map((p) =>
+        "items" in p ? (
+          <optgroup key={p.group} label={p.group}>
+            {p.items.map(option)}
+          </optgroup>
+        ) : (
+          option(p)
+        ),
+      )}
     </select>
   );
 }
