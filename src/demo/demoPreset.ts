@@ -5,7 +5,7 @@ import type { Preset } from "../core/schema/preset";
 export type DemoManifest = Record<string, AssetRef>; // path under public/demo → sha256 ref
 
 export function demoPreset(m: DemoManifest): Preset {
-  const font = (path: string) => {
+  const file = (path: string) => {
     const ref = m[path];
     if (!ref) throw new Error(`demo manifest has no ${path}`);
     return ref;
@@ -16,15 +16,15 @@ export function demoPreset(m: DemoManifest): Preset {
     name: "Vintage market — square",
     artboard: { width: 1080, height: 1080, background: "#F6EFE3" },
     inputs: [
-      { key: "backdrop", type: "image", name: "Backdrop", required: false },
-      { key: "product", type: "image", name: "Product", required: true },
-      { key: "title", type: "text", name: "Title", required: true },
-      { key: "tagline", type: "text", name: "Tagline", required: false },
+      { key: "backdrop", type: "image", name: "Backdrop", required: false, placeholder: { asset: file("backdrops/cream.png") } },
+      { key: "product", type: "image", name: "Product", required: true, placeholder: { asset: file("products/teacup.png") } },
+      { key: "title", type: "text", name: "Title", required: true, placeholder: "Your product name" },
+      { key: "tagline", type: "text", name: "Tagline", required: false, placeholder: "One short line about it." },
     ],
     fonts: [
-      { family: "Fraunces", weight: 700, asset: font("fonts/Fraunces_700Bold.ttf") },
-      { family: "Inter", weight: 400, asset: font("fonts/Inter_400Regular.ttf") },
-      { family: "Inter", weight: 700, asset: font("fonts/Inter_700Bold.ttf") },
+      { family: "Fraunces", weight: 700, asset: file("fonts/Fraunces_700Bold.ttf") },
+      { family: "Inter", weight: 400, asset: file("fonts/Inter_400Regular.ttf") },
+      { family: "Inter", weight: 700, asset: file("fonts/Inter_700Bold.ttf") },
     ],
     layers: [
       {
